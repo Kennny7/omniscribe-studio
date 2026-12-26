@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from omniscribe-studio!")
+"""OmniScribe Studio (Codename: DaoForge) v0.1.0."""
+
+__version__ = "0.1.0"

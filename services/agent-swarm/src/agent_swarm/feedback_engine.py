@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from difflib import SequenceMatcher
+
 from agent_swarm.trait_engine import trait_engine
 
 

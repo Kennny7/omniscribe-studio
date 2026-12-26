@@ -1,0 +1,79 @@
+name: Desktop Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    name: Build Tauri Installer (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend-angular/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: frontend-angular/src-tauri
+
+      - name: Install frontend dependencies
+        working-directory: frontend-angular
+        run: npm ci
+
+      - name: Build and publish Tauri release bundles
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: frontend-angular
+          tagName: v__VERSION__
+          releaseName: 'OmniScribe Studio v__VERSION__'
+          releaseBody: |
+            ## OmniScribe Studio v__VERSION__
+
+            Local-first, VS Code-style multi-agent desktop IDE for novel writing, dynamic ingestion, targeted translation, and long-form plotline engineering.
+
+            ### Highlights
+            - One-click desktop installers (`.exe` / `.msi` for Windows, `.AppImage`/`.deb` for Linux, `.dmg` for macOS)
+            - Zero-Docker SQLite Lite mode with optional Docker enterprise backend
+            - Same-Wi-Fi remote Ollama host manager with targeted 8 GB and 16-32 GB censored/uncensored model presets
+            - Dynamic DAG web crawler with deduplication, metadata tagging, bounded retries, and clean failure reporting
+            - Multi-format file ingest (`.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`) and raw copy-paste batch ingestion
+            - Optional RAG reference usage (never verbatim copying) and Ask / Default / Turbo automation modes
+            - Long-form Plotline DAG Designer (10-500 chapter horizons, filler ratio, branching options)
+            - Zettlr / Obsidian / Markdown folder integration with automatic timestamped backups and one-click undo
+            - Inline `?` help toggletips and built-in Studio Guide with Light, Grey, Dark, and System themes
+          releaseDraft: false
+          prerelease: false
+          args: --target ${{ matrix.target }}

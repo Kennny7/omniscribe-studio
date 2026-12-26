@@ -2,32 +2,46 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import litellm
 import structlog
+from shared_core.enterprise_database_service import AgentTraitModel, db_service
+from shared_core.model_registry import runtime_settings
 
 from agent_swarm.dynamic_prompt_builder import DynamicPromptBuilder
 from agent_swarm.feedback_engine import feedback_engine
 from agent_swarm.topic_router import topic_router
 from agent_swarm.trait_engine import trait_engine
-from shared_core.config import settings
-from shared_core.enterprise_database_service import AgentTraitModel, db_service
 
 logger = structlog.get_logger(__name__)
 
 MENTION_REGEX = re.compile(r"@([a-zA-Z0-9_]+)")
 
 
+def style_synthesis_directive(style_mode: str) -> str:
+    if style_mode == "none":
+        return ""
+    if style_mode == "structural_mimic":
+        return (
+            "\nSTYLE GUIDANCE (STRUCTURAL, ORIGINAL ONLY): Study sentence cadence, pacing, "
+            "and sensory rhythm in the reference excerpts, but write 100% original prose, "
+            "characters, dialogue, and plot details. Never copy sentences verbatim."
+        )
+    return (
+        "\nSTYLE GUIDANCE (CREATIVE INSPIRATION ONLY): Draw loose atmospheric inspiration "
+        "from reference excerpts when helpful, think independently, and invent original "
+        "scenes and phrasing. Never copy or paraphrase reference passages directly."
+    )
+
+
 class SwarmOrchestrator:
     """
-    Non-blocking parallel multi-agent message bus.
-    Allows the author to send multiple overlapping tasks while agents collaborate,
-    tag each other (@agent_id), and evolve their Trait DNA in the background.
+    Non-blocking parallel multi-agent message bus supporting zero-Docker local streaming,
+    targeted censored/uncensored models, optional RAG reference lore, and RL Trait DNA.
     """
 
     def __init__(self) -> None:
@@ -39,17 +53,20 @@ class SwarmOrchestrator:
         user_message: str,
         explicit_genre: str = "xianxia",
         lore_context: str = "",
+        use_rag: bool = True,
+        style_mode: str = "inspired",
+        use_uncensored: bool = False,
     ) -> dict[str, Any]:
-        """
-        Immediately returns a task receipt so the UI chat never blocks,
-        while spawning parallel agent execution in the background.
-        """
-        # Handle explicit RL rating commands (/rate good, /rate bad)
         if user_message.strip().startswith("/rate"):
             return await self._handle_explicit_rating_command(session_id, user_message)
 
         task_id = str(uuid.uuid4())
         primary_agent, cc_agents = await topic_router.route_query(user_message, explicit_genre)
+        if use_uncensored:
+            nyx = await trait_engine.get_agent_dna("nyx_unfiltered")
+            if primary_agent.agent_id != "nyx_unfiltered":
+                cc_agents = [a for a in cc_agents if a.agent_id != "nyx_unfiltered"]
+                primary_agent = nyx
 
         task = asyncio.create_task(
             self._execute_parallel_agent_turn(
@@ -59,7 +76,9 @@ class SwarmOrchestrator:
                 primary_agent=primary_agent,
                 cc_agents=cc_agents,
                 genre_tag=explicit_genre,
-                lore_context=lore_context,
+                lore_context=lore_context if use_rag else "",
+                style_mode=style_mode if use_rag else "none",
+                use_uncensored=use_uncensored,
             )
         )
         self._background_tasks.add(task)
@@ -70,14 +89,15 @@ class SwarmOrchestrator:
             "status": "dispatched_non_blocking",
             "primary_agent": primary_agent.agent_id,
             "cc_agents": [a.agent_id for a in cc_agents],
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "use_rag": use_rag,
+            "style_mode": style_mode,
+            "timestamp": datetime.now(UTC).isoformat(),
         }
 
     async def _handle_explicit_rating_command(
         self, session_id: str, command_text: str
     ) -> dict[str, Any]:
         parts = command_text.strip().split(maxsplit=3)
-        # Format: /rate <good|bad> [agent_id] [comment]
         rating = parts[1] if len(parts) > 1 else "good"
         target_agent = parts[2] if len(parts) > 2 else "grandmaster_lin"
         comment = parts[3] if len(parts) > 3 else ""
@@ -103,6 +123,8 @@ class SwarmOrchestrator:
         cc_agents: list[AgentTraitModel],
         genre_tag: str,
         lore_context: str,
+        style_mode: str,
+        use_uncensored: bool,
     ) -> None:
         await db_service.emit_live_telemetry(
             service="agent-swarm",
@@ -112,17 +134,17 @@ class SwarmOrchestrator:
             metadata={"task_id": task_id},
         )
 
-        # 1. Run Primary Specialist Agent
         primary_reply = await self._call_agent_llm(
             agent=primary_agent,
             user_prompt=(
                 f"{user_message}\n\n"
-                "If you need combat choreography, dialogue polish, or continuity checks, "
-                "tag a peer at the end of your response using @kael_blades, @lyra_voice, "
-                "@nyx_unfiltered, or @pip_continuity."
+                "If combat choreography, dialogue polish, or continuity checks help, "
+                "tag a peer at the end using @kael_blades, @lyra_voice, @nyx_unfiltered, or @pip_continuity."
             ),
             genre_tag=genre_tag,
             lore_context=lore_context,
+            style_mode=style_mode,
+            force_uncensored=use_uncensored,
         )
 
         await self._broadcast_chat_event(
@@ -133,10 +155,8 @@ class SwarmOrchestrator:
             metadata={"task_id": task_id, "role": "primary"},
         )
 
-        # 2. Detect explicit @mentions in Primary Reply + combine with Topic Router CC list
         mentioned_ids = set(MENTION_REGEX.findall(primary_reply))
         collaborator_map: dict[str, AgentTraitModel] = {a.agent_id: a for a in cc_agents}
-
         for m_id in mentioned_ids:
             if m_id not in collaborator_map and m_id != primary_agent.agent_id:
                 try:
@@ -144,7 +164,6 @@ class SwarmOrchestrator:
                 except Exception:
                     continue
 
-        # 3. Fire Collaborator / Sub-Agent replies in parallel without blocking
         if collaborator_map:
             await asyncio.gather(
                 *(
@@ -157,6 +176,8 @@ class SwarmOrchestrator:
                         primary_draft=primary_reply,
                         genre_tag=genre_tag,
                         lore_context=lore_context,
+                        style_mode=style_mode,
+                        force_uncensored=use_uncensored,
                     )
                     for collab_agent in collaborator_map.values()
                 ),
@@ -180,18 +201,22 @@ class SwarmOrchestrator:
         primary_draft: str,
         genre_tag: str,
         lore_context: str,
+        style_mode: str,
+        force_uncensored: bool,
     ) -> None:
         collab_prompt = (
             f"Original Author Request: {original_user_message}\n\n"
-            f"Draft/Response from @{primary_agent.agent_id}:\n{primary_draft}\n\n"
-            f"As {collaborator.agent_name}, contribute your specialized enhancement, critique, "
-            f"or scene expansion. Tag @{primary_agent.agent_id} directly in your response."
+            f"Draft from @{primary_agent.agent_id}:\n{primary_draft}\n\n"
+            f"As {collaborator.agent_name}, contribute your specialized refinement, critique, "
+            f"or alternate option. Tag @{primary_agent.agent_id}."
         )
         reply = await self._call_agent_llm(
             agent=collaborator,
             user_prompt=collab_prompt,
             genre_tag=genre_tag,
             lore_context=lore_context,
+            style_mode=style_mode,
+            force_uncensored=force_uncensored,
         )
 
         await self._broadcast_chat_event(
@@ -206,7 +231,6 @@ class SwarmOrchestrator:
             },
         )
 
-        # If Supervisor (Pip or Director Alfred) reviewed a specialist, trigger Inter-Agent RL
         if collaborator.role_category in {"supervisor", "orchestrator"}:
             await feedback_engine.process_inter_agent_review(
                 reviewer_agent_id=collaborator.agent_id,
@@ -222,28 +246,39 @@ class SwarmOrchestrator:
         user_prompt: str,
         genre_tag: str,
         lore_context: str,
+        style_mode: str,
+        force_uncensored: bool,
     ) -> str:
+        role_key = (
+            "uncensored_model"
+            if (force_uncensored or agent.role_category == "uncensored_specialist")
+            else "prose_model"
+        )
+        model_id = runtime_settings.litellm_model(role_key)
         system_prompt = DynamicPromptBuilder.build_system_prompt(
             agent=agent, genre_tag=genre_tag, lore_context=lore_context
-        )
+        ) + style_synthesis_directive(style_mode)
+
         try:
             response = await litellm.acompletion(
-                model=agent.model_identifier,
-                api_base=settings.LLM_BASE_URL,
-                api_key=settings.LLM_API_KEY,
+                model=model_id,
+                api_base=runtime_settings.openai_base_url,
+                api_key=str(runtime_settings.get("llm_api_key", "ollama")),
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                temperature=0.75,
+                temperature=0.8,
                 max_tokens=1600,
+                timeout=float(runtime_settings.get("request_timeout_seconds", 180.0)),
             )
             return response.choices[0].message.content or ""
         except Exception as exc:
-            logger.warning("llm.fallback_simulated_response", agent=agent.agent_id, error=str(exc))
+            logger.warning("llm.offline_notice", agent=agent.agent_id, model=model_id, error=str(exc))
             return (
-                f"[{agent.agent_name} - Offline/Simulated Mode ({agent.model_identifier})]: "
-                f"Processed request in {genre_tag} style. Ready for local Ollama/vLLM connection."
+                f"[{agent.agent_name} — Model Offline ({model_id.removeprefix('openai/')})]: "
+                f"Could not reach Ollama at {runtime_settings.ollama_url}. "
+                "Open Models & Connections in the sidebar to connect your local or same-Wi-Fi host."
             )
 
     async def _broadcast_chat_event(
@@ -259,11 +294,10 @@ class SwarmOrchestrator:
             "sender_id": sender_id,
             "sender_name": sender_name,
             "content": content,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "metadata": metadata or {},
         }
-        if db_service.redis_client:
-            await db_service.redis_client.publish("omniscribe:chat_stream", json.dumps(event))
+        await db_service.publish_event("omniscribe:chat_stream", event)
 
 
 swarm_orchestrator = SwarmOrchestrator()

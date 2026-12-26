@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 580" width="1120" height="580" role="img" aria-label="OmniScribe Studio VS Code-Style Workbench Preview">
+  <rect width="1120" height="580" rx="14" fill="#161922" stroke="#2c3344" stroke-width="2" />
+  <!-- Titlebar -->
+  <rect width="1120" height="40" rx="14" fill="#11141c" />
+  <rect y="20" width="1120" height="20" fill="#11141c" />
+  <circle cx="24" cy="20" r="6" fill="#ef4444" opacity="0.85" />
+  <circle cx="44" cy="20" r="6" fill="#f59e0b" opacity="0.85" />
+  <circle cx="64" cy="20" r="6" fill="#22c55e" opacity="0.85" />
+  <text x="96" y="25" fill="#e2e8f0" font-family="Inter, Segoe UI, sans-serif" font-size="13" font-weight="600">OmniScribe Studio v0.1.0</text>
+  <rect x="420" y="9" width="84" height="22" rx="6" fill="#1e293b" stroke="#22c55e" />
+  <text x="462" y="24" text-anchor="middle" fill="#4ade80" font-family="Inter, sans-serif" font-size="11" font-weight="600">RAG ON</text>
+  <rect x="514" y="9" width="96" height="22" rx="6" fill="#1e293b" stroke="#334155" />
+  <text x="562" y="24" text-anchor="middle" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="11">Censored</text>
+  <rect x="620" y="9" width="90" height="22" rx="6" fill="#1e293b" stroke="#f59e0b" />
+  <text x="665" y="24" text-anchor="middle" fill="#fbbf24" font-family="Inter, sans-serif" font-size="11">Turbo</text>
+  <rect x="942" y="9" width="154" height="22" rx="6" fill="#1e293b" stroke="#334155" />
+  <text x="1019" y="24" text-anchor="middle" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">Light | Grey | Dark</text>
+
+  <!-- Activity bar -->
+  <rect y="40" width="48" height="516" fill="#0f1219" stroke="#262d3d" />
+  <rect x="0" y="54" width="3" height="32" fill="#f59e0b" />
+  <rect x="12" y="58" width="24" height="24" rx="5" fill="#2d261a" stroke="#f59e0b" stroke-width="1.2" />
+  <rect x="12" y="102" width="24" height="24" rx="5" fill="#1b2230" />
+  <rect x="12" y="146" width="24" height="24" rx="5" fill="#1b2230" />
+  <rect x="12" y="190" width="24" height="24" rx="5" fill="#1b2230" />
+  <rect x="12" y="472" width="24" height="24" rx="5" fill="#1b2230" />
+  <rect x="12" y="512" width="24" height="24" rx="5" fill="#1b2230" />
+
+  <!-- Sidebar -->
+  <rect x="48" y="40" width="232" height="516" fill="#151923" stroke="#262d3d" />
+  <text x="64" y="68" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11" font-weight="700" letter-spacing="1">MANUSCRIPT WORKSPACE</text>
+  <rect x="64" y="84" width="200" height="28" rx="6" fill="#1e2433" stroke="#334155" />
+  <text x="74" y="102" fill="#64748b" font-family="monospace" font-size="11">C:\Novels\MyBook</text>
+  <rect x="64" y="132" width="200" height="38" rx="6" fill="#26221b" stroke="#f59e0b" />
+  <text x="76" y="150" fill="#f8fafc" font-family="Inter, sans-serif" font-size="12" font-weight="600">chapter-001.md</text>
+  <text x="76" y="164" fill="#94a3b8" font-family="Inter, sans-serif" font-size="10">2,410 words · 3 backups</text>
+  <text x="76" y="196" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="12">chapter-002.md</text>
+  <text x="76" y="210" fill="#64748b" font-family="Inter, sans-serif" font-size="10">2,180 words · 2 backups</text>
+  <text x="76" y="240" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="12">chapter-003.md</text>
+  <text x="76" y="254" fill="#64748b" font-family="Inter, sans-serif" font-size="10">1,950 words · 1 backup</text>
+
+  <!-- Editor Canvas -->
+  <rect x="280" y="40" width="840" height="36" fill="#12161f" stroke="#262d3d" />
+  <rect x="280" y="40" width="166" height="36" fill="#1c202a" />
+  <rect x="280" y="74" width="166" height="2" fill="#f59e0b" />
+  <text x="304" y="63" fill="#f8fafc" font-family="Inter, sans-serif" font-size="12">chapter-001.md</text>
+  <rect x="850" y="47" width="84" height="22" rx="5" fill="#232938" stroke="#334155" />
+  <text x="892" y="62" text-anchor="middle" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="11">Undo File</text>
+  <rect x="944" y="47" width="104" height="22" rx="5" fill="#f59e0b" />
+  <text x="996" y="62" text-anchor="middle" fill="#11141c" font-family="Inter, sans-serif" font-size="11" font-weight="700">Save + Backup</text>
+
+  <!-- Main cards -->
+  <rect x="304" y="98" width="792" height="86" rx="8" fill="#222734" stroke="#2c3344" />
+  <text x="322" y="122" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="13" font-weight="600">Parallel Line Editor &amp; Grammar Polish  (?)</text>
+  <rect x="322" y="136" width="590" height="32" rx="6" fill="#171b24" stroke="#334155" />
+  <text x="334" y="156" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">Fix grammar, smooth dialogue pacing, preserve frontmatter and plot continuity...</text>
+  <rect x="926" y="136" width="150" height="32" rx="6" fill="#f59e0b" />
+  <text x="1001" y="156" text-anchor="middle" fill="#11141c" font-family="Inter, sans-serif" font-size="12" font-weight="700">Polish Chapter</text>
+
+  <rect x="304" y="200" width="792" height="106" rx="8" fill="#222734" stroke="#2c3344" />
+  <text x="322" y="222" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">Section 1 · v2</text>
+  <rect x="984" y="209" width="94" height="20" rx="4" fill="#171b24" stroke="#334155" />
+  <text x="1031" y="223" text-anchor="middle" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="10.5">Undo Section</text>
+  <text x="322" y="250" fill="#e6ebf5" font-family="Inter, sans-serif" font-size="13">Atop Jade Cloud Peak, Lin Xuan sat cross-legged as vast tides of spiritual qi</text>
+  <text x="322" y="270" fill="#e6ebf5" font-family="Inter, sans-serif" font-size="13">gathered beneath the winter clouds, steady and sharp as a drawn blade.</text>
+  <text x="322" y="294" fill="#64748b" font-family="Inter, sans-serif" font-size="10.5">Previous version backed up in .omniscribe_backups/</text>
+
+  <!-- DAG strip -->
+  <rect x="304" y="322" width="792" height="92" rx="8" fill="#222734" stroke="#2c3344" />
+  <text x="322" y="346" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="13" font-weight="600">Plotline DAG Preview — 120 Chapters · 15% Filler Interludes</text>
+  <rect x="322" y="362" width="174" height="36" rx="6" fill="#171b24" stroke="#22c55e" stroke-width="1.4" />
+  <text x="409" y="384" text-anchor="middle" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="11">1. Goal Breakdown</text>
+  <rect x="514" y="362" width="174" height="36" rx="6" fill="#171b24" stroke="#22c55e" stroke-width="1.4" />
+  <text x="601" y="384" text-anchor="middle" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="11">2. Six Long Arcs</text>
+  <rect x="706" y="362" width="174" height="36" rx="6" fill="#171b24" stroke="#38bdf8" stroke-width="1.4" />
+  <text x="793" y="384" text-anchor="middle" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="11">3. Branch Options</text>
+  <rect x="898" y="362" width="180" height="36" rx="6" fill="#171b24" stroke="#f59e0b" stroke-width="1.4" />
+  <text x="988" y="384" text-anchor="middle" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="11">4. Chapter Windows</text>
+
+  <!-- Telemetry Console -->
+  <rect x="280" y="432" width="840" height="124" fill="#151923" stroke="#262d3d" />
+  <text x="298" y="454" fill="#94a3b8" font-family="monospace" font-size="11" font-weight="700">OUTPUT &amp; DAG TELEMETRY</text>
+  <text x="298" y="480" fill="#fbbf24" font-family="monospace" font-size="11">[13:20:04] [dag-crawler]</text>
+  <text x="488" y="480" fill="#cbd5e1" font-family="monospace" font-size="11">deduplicate_manifest -&gt; 100 new queued, 100 duplicates skipped</text>
+  <text x="298" y="502" fill="#38bdf8" font-family="monospace" font-size="11">[13:20:19] [translation-pipeline]</text>
+  <text x="536" y="502" fill="#cbd5e1" font-family="monospace" font-size="11">translategemma:4b translated batch 1/4 (xianxia)</text>
+  <text x="298" y="524" fill="#4ade80" font-family="monospace" font-size="11">[13:20:31] [workspace]</text>
+  <text x="480" y="524" fill="#cbd5e1" font-family="monospace" font-size="11">backup saved before rewriting chapter-001.md</text>
+
+  <!-- Status bar -->
+  <rect y="556" width="1120" height="24" fill="#0f131a" />
+  <circle cx="18" cy="568" r="4" fill="#22c55e" />
+  <text x="30" y="572" fill="#94a3b8" font-family="Inter, sans-serif" font-size="10.5">Gateway Online   |   Host: http://192.168.1.34:11434   |   Storage: SQLite Lite</text>
+  <text x="1102" y="572" text-anchor="end" fill="#94a3b8" font-family="Inter, sans-serif" font-size="10.5">Wayfarer 12B   |   RAG: On   |   Auto-Backup: Active</text>
+</svg>

@@ -3,15 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Sequence
+from collections.abc import Sequence
 
 import litellm
 import structlog
+from shared_core.enterprise_database_service import ParagraphVersionModel, db_service
+from shared_core.model_registry import runtime_settings
 from sqlalchemy import desc, select
 from tenacity import retry, stop_after_attempt, wait_exponential
-
-from shared_core.config import settings
-from shared_core.enterprise_database_service import ParagraphVersionModel, db_service
 
 logger = structlog.get_logger(__name__)
 
@@ -36,15 +35,10 @@ class AntiClicheScrubber:
     @classmethod
     def scrub(cls, text: str) -> str:
         cleaned = text
-        # Replace em-dashes and en-dashes with commas or periods
         cleaned = re.sub(r"\s*[—–]\s*", ", ", cleaned)
-        # Replace semicolons with periods and capitalize next letter if needed
         cleaned = re.sub(r";\s*", ". ", cleaned)
-
         for pattern, replacement in cls.CLICHE_REPLACEMENTS:
             cleaned = pattern.sub(replacement, cleaned)
-
-        # Clean up accidental double punctuation or spaces
         cleaned = re.sub(r",\s*,", ",", cleaned)
         cleaned = re.sub(r"\s{2,}", " ", cleaned)
         return cleaned.strip()
@@ -53,10 +47,10 @@ class AntiClicheScrubber:
 class ParallelManuscriptEditor:
     """
     Rewrites, grammar-checks, or expands chapters paragraph-by-paragraph in parallel
-    with exponential backoff retries and full paragraph-level Undo/Redo versioning.
+    using targeted local/LAN models with full paragraph-level Undo versioning.
     """
 
-    def __init__(self, concurrency_limit: int = 5) -> None:
+    def __init__(self, concurrency_limit: int = 3) -> None:
         self.semaphore = asyncio.Semaphore(concurrency_limit)
 
     async def process_chapter_in_parallel(
@@ -64,15 +58,13 @@ class ParallelManuscriptEditor:
         project_id: str,
         chapter_id: str,
         paragraphs: Sequence[str],
-        instruction: str = "Polish grammar and elevate into authentic Wuxia/Xianxia novel prose.",
+        instruction: str = "Polish grammar and elevate into authentic genre-appropriate novel prose.",
         genre_tag: str = "xianxia",
         use_uncensored_model: bool = False,
         author_agent_id: str = "grandmaster_lin",
+        style_reference: str = "",
+        style_mode: str = "inspired",
     ) -> list[dict[str, str | int]]:
-        """
-        Processes multiple paragraphs concurrently without loading the whole novel into memory.
-        Saves every paragraph revision to PostgreSQL/SQLite for one-click Undo.
-        """
         total = max(len(paragraphs), 1)
         completed = 0
 
@@ -84,6 +76,8 @@ class ParallelManuscriptEditor:
                     instruction=instruction,
                     genre_tag=genre_tag,
                     use_uncensored_model=use_uncensored_model,
+                    style_reference=style_reference,
+                    style_mode=style_mode,
                 )
                 version_num = await self.record_paragraph_version(
                     project_id=project_id,
@@ -108,51 +102,57 @@ class ParallelManuscriptEditor:
                     "edited": styled,
                 }
 
-        tasks = [_worker(idx, para) for idx, para in enumerate(paragraphs)]
-        results = await asyncio.gather(*tasks)
+        results = await asyncio.gather(*(_worker(idx, para) for idx, para in enumerate(paragraphs)))
         results.sort(key=lambda item: int(item["paragraph_index"]))
         return results
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=8))
+    @retry(stop=stop_after_attempt(2), wait=wait_exponential(multiplier=1, min=1, max=4))
     async def _rewrite_single_paragraph(
         self,
         raw_para: str,
         instruction: str,
         genre_tag: str,
         use_uncensored_model: bool,
+        style_reference: str,
+        style_mode: str,
     ) -> str:
-        target_model = (
-            settings.UNCENSORED_MODEL if use_uncensored_model else settings.DEFAULT_PROSE_MODEL
-        )
+        role_key = "uncensored_model" if use_uncensored_model else "prose_model"
+        target_model = runtime_settings.litellm_model(role_key)
+        ref_note = ""
+        if style_reference and style_mode != "none":
+            ref_note = (
+                "\nOPTIONAL STYLE REFERENCE (do NOT copy words/phrases directly, only absorb rhythm & tone):\n"
+                f"{style_reference[:800]}\n"
+            )
         system_prompt = (
             f"You are a master {genre_tag.upper()} novelist and line editor.\n"
             f"Task: {instruction}\n"
+            f"{ref_note}"
             "STRICT FORMATTING RULES:\n"
             "- Output ONLY the revised paragraph text without commentary.\n"
-            "- NEVER use dashes (— or –) or semicolons (;).\n"
+            "- NEVER use dashes or semicolons.\n"
             "- Avoid robotic transitional phrases or repetitive sentence starters."
         )
         try:
             resp = await litellm.acompletion(
                 model=target_model,
-                api_base=settings.LLM_BASE_URL,
-                api_key=settings.LLM_API_KEY,
+                api_base=runtime_settings.openai_base_url,
+                api_key=str(runtime_settings.get("llm_api_key", "ollama")),
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": raw_para},
                 ],
                 temperature=0.65,
                 max_tokens=800,
+                timeout=float(runtime_settings.get("request_timeout_seconds", 180.0)),
             )
             draft = resp.choices[0].message.content or raw_para
-        except Exception:
+        except Exception as exc:
+            logger.warning("editor.offline_fallback", model=target_model, error=str(exc))
             draft = raw_para
 
         return AntiClicheScrubber.scrub(draft)
 
-    # -------------------------------------------------------------------------
-    # Granular Version Control (Undo / Rollback per Paragraph or Chapter)
-    # -------------------------------------------------------------------------
     async def record_paragraph_version(
         self,
         project_id: str,
@@ -178,17 +178,18 @@ class ParallelManuscriptEditor:
             latest = res.scalar_one_or_none()
             next_version = (latest.version_number + 1) if latest else 1
 
-            record = ParagraphVersionModel(
-                project_id=project_id,
-                chapter_id=chapter_id,
-                paragraph_index=paragraph_index,
-                version_number=next_version,
-                raw_content=raw_content,
-                styled_content=styled_content,
-                author_agent_id=author_agent_id,
-                operation_type=operation_type,
+            session.add(
+                ParagraphVersionModel(
+                    project_id=project_id,
+                    chapter_id=chapter_id,
+                    paragraph_index=paragraph_index,
+                    version_number=next_version,
+                    raw_content=raw_content,
+                    styled_content=styled_content,
+                    author_agent_id=author_agent_id,
+                    operation_type=operation_type,
+                )
             )
-            session.add(record)
             return next_version
 
     async def undo_paragraph_to_version(
@@ -198,9 +199,6 @@ class ParallelManuscriptEditor:
         paragraph_index: int,
         target_version: int | None = None,
     ) -> dict[str, str | int]:
-        """
-        Restores a paragraph to its previous version (or a specific version number).
-        """
         async with db_service.session() as session:
             stmt = (
                 select(ParagraphVersionModel)
@@ -219,9 +217,9 @@ class ParallelManuscriptEditor:
             if target_version is not None:
                 chosen = next((h for h in history if h.version_number == target_version), history[-1])
             elif len(history) >= 2:
-                chosen = history[1]  # Previous version
+                chosen = history[1]
             else:
-                chosen = history[0]  # Original raw
+                chosen = history[0]
 
             return {
                 "paragraph_index": paragraph_index,

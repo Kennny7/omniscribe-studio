@@ -80,7 +80,7 @@ stateDiagram-v2
 
 ### `ingestion-scraper`
 - **Location**: `services/ingestion-scraper`
-- **Role**: Local file parsing (`.epub`, `.pdf`, `.docx`, `.md`, `.txt`) and web-scraping (Twkan, 69shuba, WTR-Lab, OpenNovel, Project Gutenberg) with Cloudflare bypass (FlareSolverr).
+- **Role**: Local file parsing (`.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`), raw copy-paste batch ingestion, and dynamic DAG web crawling with deduplication, metadata tagging, optional user-configured extraction proxies, and clean anti-bot failure reporting.
 
 ### `agent-swarm`
 - **Location**: `services/agent-swarm`

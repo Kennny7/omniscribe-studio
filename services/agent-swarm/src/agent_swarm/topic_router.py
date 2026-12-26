@@ -1,8 +1,8 @@
 # omniscribe-studio/services/agent-swarm/src/agent_swarm/topic_router.py
 from __future__ import annotations
 
-from sqlalchemy import select
 from shared_core.enterprise_database_service import AgentTraitModel, db_service
+from sqlalchemy import select
 
 
 class IntelligentTopicRouter:

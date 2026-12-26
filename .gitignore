@@ -23,6 +23,9 @@ data/trait_engine/traits.db
 data/trait_engine/traits.db-shm
 data/trait_engine/traits.db-wal
 data/trait_engine/trait_evolution_log.jsonl
+data/settings.json
+*.omniscribe_tmp
+.omniscribe_backups/
 
 # Node & Frontend (Angular / Tauri)
 frontend-angular/node_modules/
