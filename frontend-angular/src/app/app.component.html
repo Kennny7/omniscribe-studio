@@ -290,7 +290,7 @@
               <div class="sidebar-section-title">Quick Start Topics</div>
               <div class="list-stack">
                 <a class="list-item" href="#guide-launch">1. One-Click Desktop Setup</a>
-                <a class="list-item" href="#guide-lan">2. Hosting on Another Laptop (Wi-Fi)</a>
+                <a class="list-item" href="#guide-models">2. Standalone Models &amp; Auto-Select</a>
                 <a class="list-item" href="#guide-ingest">3. Crawling, Files &amp; Deduplication</a>
                 <a class="list-item" href="#guide-rag">4. Optional RAG &amp; Creative Style</a>
                 <a class="list-item" href="#guide-plot">5. Long-Form Plotline DAGs</a>
@@ -776,33 +776,65 @@
       <!-- MODELS & CONNECTIONS VIEW -->
       @if (activeView() === 'models') {
         <div class="editor-tabs">
-          <span class="tab active"><app-icon name="server" [size]="14" /><span>Targeted Models, Wi-Fi Host &amp; Storage</span></span>
+          <span class="tab active"><app-icon name="server" [size]="14" /><span>Local Models, Auto-Selection &amp; API Settings</span></span>
         </div>
 
         <div class="canvas-scroll">
+          <!-- Standalone Ollama Runtime & Auto-Install -->
           <section class="panel-card">
             <div class="panel-head">
               <h2>
-                Ollama Host (Local or Another Laptop on Same Wi-Fi)
+                Local Ollama Runtime &amp; Endpoint
                 <app-help-tip
-                  label="Same-Wi-Fi Remote Hosting"
-                  text="Run Ollama on a second laptop with more RAM/GPU, set OLLAMA_HOST=0.0.0.0 on that laptop, then enter its LAN IP here (e.g. http://192.168.1.34:11434) and click Test Connection."
+                  label="Standalone or API Endpoint"
+                  text="Most authors run models standalone using local Ollama (http://localhost:11434). If Ollama is missing, click Install Ollama below. If you already use your own model server or OpenAI-compatible API, set its URL here or in .env."
                 />
               </h2>
-              <button type="button" class="btn-secondary btn-sm" (click)="probeOllama()" [disabled]="isProbingOllama()">
-                <app-icon name="refresh" [size]="14" />
-                <span>{{ isProbingOllama() ? 'Testing...' : 'Test Connection' }}</span>
-              </button>
+              <div class="tab-actions">
+                @if (ollamaCli(); as cli) {
+                  <span class="status-pill" [class.pill-ok]="cli.cli_installed" [class.pill-err]="!cli.cli_installed">
+                    {{ cli.cli_installed ? (cli.version || 'Ollama Installed') : 'Ollama Missing' }}
+                  </span>
+                  @if (!cli.cli_installed) {
+                    <button type="button" class="btn-primary btn-sm" (click)="installOllama()" [disabled]="isInstallingOllama()">
+                      {{ isInstallingOllama() ? 'Installing...' : 'Install Ollama' }}
+                    </button>
+                  }
+                }
+                <button type="button" class="btn-secondary btn-sm" (click)="probeOllama()" [disabled]="isProbingOllama()">
+                  <app-icon name="refresh" [size]="14" />
+                  <span>{{ isProbingOllama() ? 'Testing...' : 'Test Connection' }}</span>
+                </button>
+              </div>
             </div>
+
             <div class="inline-row">
               <input
                 type="text"
                 class="text-input flex-1"
                 [ngModel]="runtimeSettings().ollama_base_url"
                 (ngModelChange)="updateSettingField('ollama_base_url', $event)"
-                placeholder="http://192.168.1.34:11434"
+                placeholder="http://localhost:11434"
               />
-              <button type="button" class="btn-primary" (click)="saveRuntimeSettings()">Save Host</button>
+              <button type="button" class="btn-primary" (click)="saveRuntimeSettings()">Save Endpoint</button>
+            </div>
+
+            <div class="auto-pick-bar mt-sm">
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  [ngModel]="runtimeSettings().auto_model_selection"
+                  (ngModelChange)="toggleAutoModelSelection($event)"
+                />
+                <strong>Auto-Select Best Model for Novel &amp; Tags</strong>
+                <app-help-tip
+                  label="Automatic Model Selection"
+                  text="When ON, OmniScribe automatically picks the best installed model based on the novel type, genre, source language, and metadata tags (for example: Dao-9B for Xianxia/Wuxia translation, Sakura-GalTransl for Japanese light novels, Rocinante/Dolphin for dark or mature fiction, Violet Twilight for character-driven dialogue, and Command-R for long-context continuity audits). Turn OFF to lock your manual slots below."
+                />
+              </label>
+              @if (recommendedModel(); as rec) {
+                <span class="muted-note">Auto-pick now: <code>{{ rec.model }}</code> ({{ rec.reason }})</span>
+              }
             </div>
 
             <div class="tier-row mt-sm">
@@ -817,61 +849,147 @@
 
             <div class="form-grid mt-sm">
               <label>
-                <span class="field-label">Censored Prose / Plot Model</span>
+                <span class="field-label">Default Prose / Plot Model</span>
                 <input type="text" class="text-input" [ngModel]="runtimeSettings().prose_model" (ngModelChange)="updateSettingField('prose_model', $event)" />
               </label>
               <label>
-                <span class="field-label">Uncensored Fiction Model (Adult/Dark)</span>
+                <span class="field-label">Default Uncensored Fiction Model</span>
                 <input type="text" class="text-input" [ngModel]="runtimeSettings().uncensored_model" (ngModelChange)="updateSettingField('uncensored_model', $event)" />
               </label>
               <label>
-                <span class="field-label">Translation Model (Raw -> EN)</span>
+                <span class="field-label">Default Translation Model (Raw -> EN)</span>
                 <input type="text" class="text-input" [ngModel]="runtimeSettings().translation_model" (ngModelChange)="updateSettingField('translation_model', $event)" />
               </label>
               <label>
-                <span class="field-label">Uncensored Translation Model</span>
+                <span class="field-label">Default Uncensored Translation Model</span>
                 <input type="text" class="text-input" [ngModel]="runtimeSettings().translation_uncensored_model" (ngModelChange)="updateSettingField('translation_uncensored_model', $event)" />
               </label>
               <label>
-                <span class="field-label">Embedding Model (RAG)</span>
+                <span class="field-label">Default Embedding Model (RAG)</span>
                 <input type="text" class="text-input" [ngModel]="runtimeSettings().embedding_model" (ngModelChange)="updateSettingField('embedding_model', $event)" />
               </label>
               <label>
                 <span class="field-label">
                   Optional Firecrawl API URL
-                  <app-help-tip label="Optional Extraction Service" text="Only needed if you run or subscribe to Firecrawl for tough JavaScript pages. Leave blank for clean direct HTTP fetching." />
+                  <app-help-tip label="Optional Extraction Service" text="Only needed if you configure a Firecrawl endpoint for tough JavaScript pages. Leave blank for clean direct HTTP fetching." />
                 </span>
                 <input type="text" class="text-input" [ngModel]="runtimeSettings().firecrawl_api_url" (ngModelChange)="updateSettingField('firecrawl_api_url', $event)" placeholder="Optional endpoint" />
               </label>
             </div>
             <div class="action-row">
-              <button type="button" class="btn-primary" (click)="saveRuntimeSettings()">Apply Model Assignments</button>
-              <input type="text" class="text-input pull-input" [ngModel]="customModelToPull()" (ngModelChange)="customModelToPull.set($event)" placeholder="Pull any Ollama tag..." />
-              <button type="button" class="btn-secondary" (click)="pullModel(customModelToPull())">Pull</button>
+              <button type="button" class="btn-primary" (click)="saveRuntimeSettings()">Apply Defaults</button>
+              <input type="text" class="text-input pull-input" [ngModel]="customModelToPull()" (ngModelChange)="customModelToPull.set($event)" placeholder="Quick pull any tag..." />
+              <button type="button" class="btn-secondary" (click)="pullModel(customModelToPull())">Pull Tag</button>
             </div>
           </section>
 
+          <!-- Complete Installable Catalog with Tags, Filters, and Batch Pull -->
           <section class="panel-card">
-            <h2>Curated Targeted Novel &amp; Translation Models (No General-Purpose Chat Defaults)</h2>
+            <div class="panel-head">
+              <h2>
+                Installable Models &amp; Embedders ({{ filteredCatalog().length }})
+                <app-help-tip
+                  label="Choose Only What You Need"
+                  text="Every writing model, translation model, continuity auditor, and RAG embedder supported by OmniScribe is listed here with descriptive tags. Pull only the ones matching your genre and available RAM, or check several and click Pull Selected."
+                />
+              </h2>
+              <button type="button" class="btn-primary btn-sm" (click)="pullSelectedModels()" [disabled]="selectedModelsToPull().length === 0">
+                Pull Selected ({{ selectedModelsToPull().length }})
+              </button>
+            </div>
+
+            <div class="filter-bar">
+              @for (f of ['all', 'writing', 'uncensored', 'translation', 'continuity', 'embedding']; track f) {
+                <button
+                  type="button"
+                  class="chip-toggle"
+                  [class.chip-active]="modelRoleFilter() === f"
+                  (click)="modelRoleFilter.set(f)"
+                >
+                  {{ f | titlecase }}
+                </button>
+              }
+            </div>
+
             <div class="catalog-grid">
-              @for (m of modelCatalog(); track m.id) {
-                <article class="catalog-card">
+              @for (m of filteredCatalog(); track m.id) {
+                <article class="catalog-card" [class.card-selected]="isModelSelected(m.id)">
                   <div class="card-top">
-                    <strong>{{ m.display_name }}</strong>
-                    <span class="meta-tag">{{ m.params }} · {{ m.size_gb }} GB</span>
+                    <label class="check-row">
+                      <input type="checkbox" [checked]="isModelSelected(m.id)" (change)="toggleModelSelection(m.id)" />
+                      <strong>{{ m.display_name }}</strong>
+                    </label>
+                    <span class="meta-tag">{{ m.params }}@if (m.size_gb > 0) { · {{ m.size_gb }} GB }</span>
                   </div>
                   <div class="tag-row">
-                    <span class="meta-tag">{{ m.ram_tier === '8gb' ? '8 GB+' : '16-32 GB' }}</span>
-                    <span class="meta-tag">{{ m.censored ? 'Censored' : 'Uncensored' }}</span>
-                    <span class="meta-tag">{{ m.role.replace('_', ' ') }}</span>
+                    @for (tag of m.tags; track tag) {
+                      <span class="model-tag">{{ tag }}</span>
+                    }
+                    @if (isModelInstalled(m.id)) {
+                      <span class="installed-tag">Installed</span>
+                    }
                   </div>
                   <p class="muted-note">{{ m.description }}</p>
                   <div class="card-actions">
                     <code class="model-id">{{ m.id }}</code>
-                    <button type="button" class="btn-micro" (click)="pullModel(m.id)">Pull</button>
+                    <div class="tab-actions">
+                      <button type="button" class="btn-primary btn-xs" (click)="pullModel(m.id)">
+                        {{ isModelInstalled(m.id) ? 'Re-Pull' : 'Pull' }}
+                      </button>
+                      @if (m.is_custom) {
+                        <button type="button" class="btn-micro" (click)="removeCustomModel(m.id)">Remove</button>
+                      }
+                    </div>
                   </div>
                 </article>
               }
+            </div>
+          </section>
+
+          <!-- Add Custom Model to Installable Catalog -->
+          <section class="panel-card">
+            <h2>
+              Add Another Model or Embedder to List
+              <app-help-tip
+                label="Extend the Catalog"
+                text="Add any Ollama library tag or Hugging Face GGUF tag (for example hf.co/owner/repo-GGUF:Q4_K_M) with tags describing what it is best for so you can pull or reuse it anytime."
+              />
+            </h2>
+            <div class="form-grid mt-sm">
+              <label>
+                <span class="field-label">Ollama / hf.co Model Tag</span>
+                <input type="text" class="text-input" [ngModel]="newModelId()" (ngModelChange)="newModelId.set($event)" placeholder="hf.co/owner/model-GGUF:Q4_K_M" />
+              </label>
+              <label>
+                <span class="field-label">Display Name</span>
+                <input type="text" class="text-input" [ngModel]="newModelName()" (ngModelChange)="newModelName.set($event)" placeholder="My Custom Fiction Model" />
+              </label>
+              <label>
+                <span class="field-label">Category / Role</span>
+                <select class="text-input" [ngModel]="newModelRole()" (ngModelChange)="newModelRole.set($event)">
+                  <option value="prose_censored">Writing / Plot (Censored)</option>
+                  <option value="prose_uncensored">Writing / Fiction (Uncensored)</option>
+                  <option value="translation_censored">Translation (Standard)</option>
+                  <option value="translation_uncensored">Translation (Uncensored)</option>
+                  <option value="audit_long_context">Continuity / Long Context</option>
+                  <option value="embedding">RAG Embedder</option>
+                </select>
+              </label>
+              <label>
+                <span class="field-label">Tags (comma-separated)</span>
+                <input type="text" class="text-input" [ngModel]="newModelTags()" (ngModelChange)="newModelTags.set($event)" placeholder="xianxia, dialogue, 12b, uncensored" />
+              </label>
+              <label class="full-span">
+                <span class="field-label">Short Description</span>
+                <input type="text" class="text-input" [ngModel]="newModelDesc()" (ngModelChange)="newModelDesc.set($event)" placeholder="What style, language, or RAM size is this model suited for?" />
+              </label>
+            </div>
+            <div class="action-row">
+              <label class="check-row">
+                <input type="checkbox" [ngModel]="newModelCensored()" (ngModelChange)="newModelCensored.set($event)" />
+                <span>Censored / SFW model</span>
+              </label>
+              <button type="button" class="btn-primary" (click)="addCustomModel()">Add to Catalog</button>
             </div>
           </section>
 
@@ -901,9 +1019,9 @@
             <p>Download the Windows installer (<code>.exe</code> / <code>.msi</code>) from GitHub Releases <code>v0.1.0</code>, or double-click <code>scripts/launch_desktop.bat</code> inside the repository. Docker is completely optional—OmniScribe runs out of the box using Local SQLite Lite storage, a local vector fallback, and an in-memory event stream.</p>
           </section>
 
-          <section id="guide-lan" class="panel-card">
-            <h2>2. Running Models on Another Laptop Over Same Wi-Fi</h2>
-            <p>On the hosting laptop, set <code>OLLAMA_HOST=0.0.0.0</code> and restart Ollama so devices on your local network can reach port <code>11434</code>. In OmniScribe, open <strong>Models &amp; Connections</strong>, enter <code>http://&lt;host-ip&gt;:11434</code>, click <strong>Test Connection</strong>, and pick either the <strong>8 GB Ultra-Lite</strong> preset or <strong>16-32 GB Balanced</strong> preset.</p>
+          <section id="guide-models" class="panel-card">
+            <h2>2. Standalone Models, Ollama Setup &amp; Auto-Select</h2>
+            <p>Open <strong>Models &amp; Connections</strong>. If Ollama is not installed yet, click <strong>Install Ollama</strong> to run the official installer automatically (or download from <code>ollama.com/download</code>). Pull only the models and embedders you need based on the descriptive tags on each card (8 GB Lite, 16–32 GB Balanced, Xianxia/Wuxia translation, Japanese light novel, uncensored dark fiction, continuity audit, or multilingual embeddings), or add your own custom tags. Keep <strong>Auto-Select Best Model</strong> enabled to let OmniScribe pick the best installed model automatically based on your novel genre, language, and metadata tags. Users with a custom server or API key can configure <code>LLM_BASE_URL</code> and <code>LLM_API_KEY</code> in <code>.env</code>.</p>
           </section>
 
           <section id="guide-ingest" class="panel-card">

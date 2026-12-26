@@ -103,16 +103,56 @@ def test_anti_cliche_and_punctuation_scrubber() -> None:
 
 
 def test_targeted_models_exclude_general_purpose_defaults() -> None:
-    """Ensures targeted catalog avoids default general-purpose Qwen/Gemini chat models."""
+    """Ensures targeted catalog includes requested specialized models and avoids generic Qwen defaults."""
     ids = [m.id.lower() for m in TARGETED_MODEL_CATALOG]
     assert all("qwen" not in mid for mid in ids)
-    assert any("wayfarer" in mid for mid in ids)
-    assert any("rocinante" in mid for mid in ids)
-    assert any("stheno" in mid for mid in ids)
-    assert any("translategemma" in mid for mid in ids)
-    assert any("hy-mt" in mid for mid in ids)
+    for token in (
+        "wayfarer",
+        "rocinante",
+        "stheno",
+        "translategemma",
+        "hy-mt",
+        "dao-9b",
+        "dolphin-mistral-nemo",
+        "violet_twilight",
+        "command-r",
+        "sakura-galtransl",
+        "bge-m3",
+        "nomic-embed-text",
+    ):
+        assert any(token in mid for mid in ids), f"Missing expected model token: {token}"
     assert "qwen" not in str(runtime_settings.get("prose_model")).lower()
     assert "qwen" not in str(runtime_settings.get("uncensored_model")).lower()
+
+
+def test_auto_model_selection_and_custom_catalog() -> None:
+    installed = [
+        "hf.co/NikolayKozloff/dao-9b-Q8_0-GGUF",
+        "quantumcookie/Sakura-Galtransl-v3.7:7b",
+        "CognitiveComputations/dolphin-mistral-nemo:12b",
+        "hf.co/Epiculous/Violet_Twilight-v0.2-GGUF:Q4_K_M",
+        "command-r",
+        "HammerAI/wayfarer:12b-q4_K_M",
+    ]
+    assert "dao-9b" in runtime_settings.auto_select_model(
+        task="translation", genre="xianxia", source_lang="Chinese", installed_models=installed
+    )["model"].lower()
+    assert "sakura" in runtime_settings.auto_select_model(
+        task="translation", genre="fantasy", source_lang="Japanese", installed_models=installed
+    )["model"].lower()
+    assert "command-r" in runtime_settings.auto_select_model(
+        task="audit", genre="xianxia", installed_models=installed
+    )["model"].lower()
+    assert "violet_twilight" in runtime_settings.auto_select_model(
+        task="prose", genre="fantasy", metadata_tags=["dialogue", "character_description"], installed_models=installed
+    )["model"].lower()
+
+    updated = runtime_settings.add_custom_model(
+        {"id": "custom/test-model:7b", "display_name": "Test 7B", "tags": ["wuxia", "fast"]}
+    )
+    assert any(m["id"] == "custom/test-model:7b" for m in updated)
+    cleaned = runtime_settings.remove_custom_model("custom/test-model:7b")
+    assert all(m["id"] != "custom/test-model:7b" for m in cleaned)
 
 
 def test_site_specific_and_universal_extractors() -> None:

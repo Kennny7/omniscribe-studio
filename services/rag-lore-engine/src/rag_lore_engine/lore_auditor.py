@@ -124,9 +124,11 @@ class GraphRAGLoreEngine:
         use_uncensored: bool = False,
     ) -> dict[str, Any]:
         graph_summary = await self._fetch_project_character_graph(project_id)
-        model_id = runtime_settings.litellm_model(
-            "uncensored_model" if use_uncensored else "prose_model"
-        )
+        model_id = runtime_settings.auto_select_model(
+            task="audit",
+            genre=genre_tag,
+            use_uncensored=use_uncensored,
+        )["litellm_model"]
         system_prompt = (
             "You are Pip, Senior Continuity & Character Development Auditor.\n"
             f"Genre: {genre_tag.upper()}\n"
@@ -176,9 +178,11 @@ class GraphRAGLoreEngine:
         use_uncensored: bool = False,
     ) -> dict[str, Any]:
         graph_summary = await self._fetch_project_character_graph(project_id)
-        model_id = runtime_settings.litellm_model(
-            "uncensored_model" if use_uncensored else "prose_model"
-        )
+        model_id = runtime_settings.auto_select_model(
+            task="audit",
+            genre=genre_tag,
+            use_uncensored=use_uncensored,
+        )["litellm_model"]
         ref_section = ""
         if use_rag and rag_context.strip():
             ref_section = (

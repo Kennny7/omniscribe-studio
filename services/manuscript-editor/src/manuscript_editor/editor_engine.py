@@ -116,8 +116,12 @@ class ParallelManuscriptEditor:
         style_reference: str,
         style_mode: str,
     ) -> str:
-        role_key = "uncensored_model" if use_uncensored_model else "prose_model"
-        target_model = runtime_settings.litellm_model(role_key)
+        picked = runtime_settings.auto_select_model(
+            task="prose",
+            genre=genre_tag,
+            use_uncensored=use_uncensored_model,
+        )
+        target_model = picked["litellm_model"]
         ref_note = ""
         if style_reference and style_mode != "none":
             ref_note = (

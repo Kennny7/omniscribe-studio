@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import platform
+import shutil
+import subprocess
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -72,6 +76,7 @@ class StorageModeRequest(BaseModel):
 class RuntimeSettingsPatchRequest(BaseModel):
     ollama_base_url: str | None = None
     ram_tier: str | None = None
+    auto_model_selection: bool | None = None
     prose_model: str | None = None
     uncensored_model: str | None = None
     translation_model: str | None = None
@@ -94,6 +99,33 @@ class OllamaProbeRequest(BaseModel):
 class OllamaPullRequest(BaseModel):
     model: str
     ollama_base_url: str | None = None
+
+
+class OllamaPullBatchRequest(BaseModel):
+    models: list[str]
+    ollama_base_url: str | None = None
+
+
+class CustomModelRequest(BaseModel):
+    id: str
+    display_name: str | None = None
+    role: str = "prose_censored"
+    ram_tier: str = "16_32gb"
+    params: str = "Custom"
+    size_gb: float = 0.0
+    context_window: int = 8192
+    censored: bool = True
+    description: str = "User-added custom model."
+    tags: list[str] = Field(default_factory=list)
+
+
+class ModelRecommendRequest(BaseModel):
+    task: str = "prose"
+    genre: str = "xianxia"
+    metadata_tags: list[str] = Field(default_factory=list)
+    use_uncensored: bool = False
+    source_lang: str = "Chinese"
+    installed_models: list[str] | None = None
 
 
 class ChatSubmissionRequest(BaseModel):
@@ -398,6 +430,170 @@ async def pull_ollama_model(req: OllamaPullRequest) -> dict[str, Any]:
 
     asyncio.create_task(_pull_task())
     return {"status": "pull_dispatched", "model": req.model, "url": base}
+
+
+@app.post("/api/models/pull-batch")
+async def pull_ollama_model_batch(req: OllamaPullBatchRequest) -> dict[str, Any]:
+    """Pulls multiple selected models sequentially so low-RAM hosts stay responsive."""
+    base = (req.ollama_base_url or runtime_settings.ollama_url).strip().rstrip("/")
+    if base.endswith("/v1"):
+        base = base[:-3]
+    if not base.startswith(("http://", "https://")):
+        base = f"http://{base}"
+    targets = [m.strip() for m in req.models if m.strip()]
+    if not targets:
+        raise HTTPException(status_code=400, detail="No models selected to pull.")
+
+    async def _batch_task() -> None:
+        total_models = len(targets)
+        for idx, model_name in enumerate(targets, start=1):
+            await db_service.emit_live_telemetry(
+                service="model-manager",
+                event_type="pull_batch_item",
+                message=f"[{idx}/{total_models}] Pulling '{model_name}' on {base}...",
+                progress=round((idx - 1) / total_models, 2),
+            )
+            try:
+                async with httpx.AsyncClient(timeout=None) as client, client.stream(
+                    "POST", f"{base}/api/pull", json={"name": model_name, "stream": True}
+                ) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.strip():
+                            continue
+                        evt = json.loads(line)
+                        if evt.get("status") == "success":
+                            break
+                await db_service.emit_live_telemetry(
+                    service="model-manager",
+                    event_type="pull_complete",
+                    message=f"[{idx}/{total_models}] Installed '{model_name}'.",
+                    progress=round(idx / total_models, 2),
+                )
+            except Exception as exc:
+                await db_service.emit_live_telemetry(
+                    service="model-manager",
+                    event_type="pull_failed",
+                    message=f"[{idx}/{total_models}] Failed '{model_name}': {exc}",
+                    progress=round(idx / total_models, 2),
+                )
+
+    asyncio.create_task(_batch_task())
+    return {"status": "batch_dispatched", "count": len(targets), "models": targets, "url": base}
+
+
+@app.get("/api/models/ollama-status")
+async def get_local_ollama_status() -> dict[str, Any]:
+    """Checks whether Ollama CLI is installed locally and whether the configured host is reachable."""
+    cli_path = shutil.which("ollama")
+    version = None
+    if cli_path:
+        try:
+            proc = subprocess.run([cli_path, "--version"], capture_output=True, text=True, timeout=4, check=False)
+            version = (proc.stdout or proc.stderr or "").strip()
+        except Exception:
+            version = "installed"
+    os_name = platform.system()
+    install_cmd = (
+        "winget install --id Ollama.Ollama -e"
+        if os_name == "Windows"
+        else ("brew install ollama" if os_name == "Darwin" else "curl -fsSL https://ollama.com/install.sh | sh")
+    )
+    can_auto_install = bool(
+        (os_name == "Windows" and shutil.which("winget"))
+        or (os_name == "Darwin" and shutil.which("brew"))
+    )
+    return {
+        "cli_installed": cli_path is not None,
+        "cli_path": cli_path,
+        "version": version,
+        "os": os_name,
+        "can_auto_install": can_auto_install,
+        "install_command": install_cmd,
+        "download_url": "https://ollama.com/download",
+    }
+
+
+@app.post("/api/models/ollama-install")
+async def install_local_ollama() -> dict[str, Any]:
+    """Installs Ollama via the official system package manager when available."""
+    if shutil.which("ollama"):
+        return {"status": "already_installed", "message": "Ollama is already installed on this machine."}
+
+    os_name = platform.system()
+    if os_name == "Windows" and shutil.which("winget"):
+        cmd = ["winget", "install", "--id", "Ollama.Ollama", "-e", "--accept-package-agreements", "--accept-source-agreements"]
+    elif os_name == "Darwin" and shutil.which("brew"):
+        cmd = ["brew", "install", "ollama"]
+    else:
+        return {
+            "status": "manual_required",
+            "message": "Download Ollama directly from https://ollama.com/download.",
+            "download_url": "https://ollama.com/download",
+        }
+
+    async def _run_install() -> None:
+        await db_service.emit_live_telemetry(
+            service="model-manager",
+            event_type="ollama_install_started",
+            message=f"Running official Ollama installer: {' '.join(cmd)}",
+            progress=0.2,
+        )
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+            )
+            await proc.communicate()
+            if proc.returncode == 0:
+                await db_service.emit_live_telemetry(
+                    service="model-manager",
+                    event_type="ollama_install_done",
+                    message="Ollama installed successfully. Restart OmniScribe or click Test Connection.",
+                    progress=1.0,
+                )
+            else:
+                await db_service.emit_live_telemetry(
+                    service="model-manager",
+                    event_type="ollama_install_failed",
+                    message=f"Installer exited with code {proc.returncode}. You can also download from https://ollama.com/download.",
+                    progress=1.0,
+                )
+        except Exception as exc:
+            await db_service.emit_live_telemetry(
+                service="model-manager",
+                event_type="ollama_install_failed",
+                message=f"Auto-install error: {exc}",
+                progress=1.0,
+            )
+
+    asyncio.create_task(_run_install())
+    return {"status": "install_dispatched", "command": " ".join(cmd)}
+
+
+@app.post("/api/models/custom")
+async def add_custom_model_to_catalog(req: CustomModelRequest) -> dict[str, Any]:
+    if not req.id.strip():
+        raise HTTPException(status_code=400, detail="Model ID / Ollama tag is required.")
+    catalog = runtime_settings.add_custom_model(req.model_dump())
+    return {"status": "added", "catalog": catalog}
+
+
+@app.delete("/api/models/custom/{model_id:path}")
+async def delete_custom_model_from_catalog(model_id: str) -> dict[str, Any]:
+    catalog = runtime_settings.remove_custom_model(model_id)
+    return {"status": "removed", "catalog": catalog}
+
+
+@app.post("/api/models/recommend")
+async def recommend_model_for_context(req: ModelRecommendRequest) -> dict[str, Any]:
+    return runtime_settings.auto_select_model(
+        task=req.task,
+        genre=req.genre,
+        metadata_tags=req.metadata_tags,
+        use_uncensored=req.use_uncensored,
+        source_lang=req.source_lang,
+        installed_models=req.installed_models,
+    )
 
 
 # ---------------------------------------------------------------------------

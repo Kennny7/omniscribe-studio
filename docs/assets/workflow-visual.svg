@@ -11,7 +11,7 @@
   <rect width="1120" height="340" rx="16" fill="#0f131d" stroke="#263044" stroke-width="1.5" />
   <g font-family="Inter, Segoe UI, system-ui, sans-serif">
     <text x="48" y="50" fill="#e2e8f0" font-size="20" font-weight="700">End-to-End Local Literary Pipeline</text>
-    <text x="48" y="74" fill="#94a3b8" font-size="13">Every step runs optionally on your own laptop or a second machine over the same Wi-Fi network.</text>
+    <text x="48" y="74" fill="#94a3b8" font-size="13">Runs standalone on your machine via Ollama, or connects to any OpenAI-compatible API endpoint configured in .env.</text>
 
     <!-- Step 1 -->
     <g transform="translate(48, 108)">

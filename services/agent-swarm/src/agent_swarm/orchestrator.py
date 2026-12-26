@@ -249,12 +249,12 @@ class SwarmOrchestrator:
         style_mode: str,
         force_uncensored: bool,
     ) -> str:
-        role_key = (
-            "uncensored_model"
-            if (force_uncensored or agent.role_category == "uncensored_specialist")
-            else "prose_model"
+        picked = runtime_settings.auto_select_model(
+            task="plot" if agent.role_category == "orchestrator" else ("audit" if agent.role_category == "supervisor" else "prose"),
+            genre=genre_tag,
+            use_uncensored=(force_uncensored or agent.role_category == "uncensored_specialist"),
         )
-        model_id = runtime_settings.litellm_model(role_key)
+        model_id = picked["litellm_model"]
         system_prompt = DynamicPromptBuilder.build_system_prompt(
             agent=agent, genre_tag=genre_tag, lore_context=lore_context
         ) + style_synthesis_directive(style_mode)

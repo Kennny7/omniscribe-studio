@@ -114,9 +114,9 @@
 
     <g transform="translate(782, 446)">
       <rect width="356" height="86" rx="10" fill="url(#nodeCard)" stroke="#f59e0b" stroke-width="1.5" />
-      <text x="178" y="28" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700">Local or Same-Wi-Fi LAN Ollama Host</text>
-      <text x="178" y="49" text-anchor="middle" fill="#e2e8f0" font-size="11.5">Wayfarer 12B · Rocinante 12B · Stheno 8B</text>
-      <text x="178" y="68" text-anchor="middle" fill="#94a3b8" font-size="11">TranslateGemma · HY-MT1.5 · BGE-M3 · Nomic</text>
+      <text x="178" y="28" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700">Local Ollama or Custom API Server</text>
+      <text x="178" y="49" text-anchor="middle" fill="#e2e8f0" font-size="11.5">Wayfarer · Rocinante · Dolphin · Violet Twilight</text>
+      <text x="178" y="68" text-anchor="middle" fill="#94a3b8" font-size="11">Dao-9B · Sakura · HY-MT1.5 · Command-R · BGE-M3</text>
     </g>
   </g>
 </svg>

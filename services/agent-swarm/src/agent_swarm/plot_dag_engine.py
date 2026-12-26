@@ -46,9 +46,11 @@ class PlotlineDAGEngine:
         effective_rag = rag_reference_context if use_rag else ""
 
         nodes = self._build_initial_dag_nodes(horizon, arc_count, filler_pct, use_rag)
-        model_id = runtime_settings.litellm_model(
-            "uncensored_model" if use_uncensored else "prose_model"
-        )
+        model_id = runtime_settings.auto_select_model(
+            task="plot",
+            genre=genre_tag,
+            use_uncensored=use_uncensored,
+        )["litellm_model"]
 
         # Save initial DAG shell
         async with db_service.session() as session:
@@ -128,9 +130,11 @@ class PlotlineDAGEngine:
             automation_mode = str(model.automation_mode or "default")
 
         arc_count = max(2, min(8, horizon // 20))
-        model_id = runtime_settings.litellm_model(
-            "uncensored_model" if use_uncensored else "prose_model"
-        )
+        model_id = runtime_settings.auto_select_model(
+            task="plot",
+            genre=genre_tag,
+            use_uncensored=use_uncensored,
+        )["litellm_model"]
         return await self._execute_nodes(
             dag_id=dag_id,
             nodes=nodes,

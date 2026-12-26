@@ -56,13 +56,13 @@ class DaoTranslationPipeline:
         if not paragraphs:
             return {
                 "paragraphs": [],
-                "model_used": self._select_model(use_uncensored),
+                "model_used": self._select_model(use_uncensored, genre_tag, source_lang),
                 "translated_batches": 0,
                 "fallback_batches": 0,
                 "status": "empty",
             }
 
-        model_id = self._select_model(use_uncensored)
+        model_id = self._select_model(use_uncensored, genre_tag, source_lang)
         batches: list[tuple[int, list[str]]] = [
             (idx, list(paragraphs[i : i + self.batch_size]))
             for idx, i in enumerate(range(0, len(paragraphs), self.batch_size))
@@ -121,9 +121,16 @@ class DaoTranslationPipeline:
         }
 
     @staticmethod
-    def _select_model(use_uncensored: bool) -> str:
-        role_key = "translation_uncensored_model" if use_uncensored else "translation_model"
-        return runtime_settings.litellm_model(role_key)
+    def _select_model(
+        use_uncensored: bool, genre_tag: str = "xianxia", source_lang: str = "Chinese"
+    ) -> str:
+        picked = runtime_settings.auto_select_model(
+            task="translation",
+            genre=genre_tag,
+            use_uncensored=use_uncensored,
+            source_lang=source_lang,
+        )
+        return picked["litellm_model"]
 
     @staticmethod
     def _build_messages(
@@ -136,6 +143,30 @@ class DaoTranslationPipeline:
         family = detect_prompt_family(model_id)
         numbered_input = "\n\n".join(f"[P{i}] {p}" for i, p in enumerate(batch_paragraphs))
         glossary_lines = "\n".join(f"- {k} -> {v}" for k, v in glossary.items())
+
+        if family == "sakura":
+            glossary_note = f"\n术语表:\n{glossary_lines}\n" if glossary_lines else ""
+            system_msg = (
+                "你是一个轻小说与视觉小说翻译模型，请结合上下文和术语表将日文流畅地翻译成简体中文，"
+                "保留 [P0], [P1] 等段落标记，不要额外解释。"
+            )
+            return [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": f"{glossary_note}{numbered_input}".strip()},
+            ]
+
+        if family == "dao":
+            glossary_note = f"\nGlossary:\n{glossary_lines}\n" if glossary_lines else ""
+            system_msg = (
+                f"You are Dao-9B, a specialist literary translator for Chinese {genre_tag.upper()} novels. "
+                "Translate into evocative English preserving Daoist, martial, sect, and realm terms consistently. "
+                "Keep [P0], [P1] markers intact. Do not use em-dashes or semicolons."
+                f"{glossary_note}"
+            )
+            return [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": numbered_input},
+            ]
 
         if family == "translategemma":
             glossary_note = f"\nGlossary:\n{glossary_lines}\n" if glossary_lines else ""

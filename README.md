@@ -50,7 +50,7 @@
 - [Long-Form Plotline DAG Designer](#long-form-plotline-dag-designer)
 - [Universal Workspace Integration (Zettlr, Obsidian, Markdown, Text)](#universal-workspace-integration-zettlr-obsidian-markdown-text)
 - [Targeted Open-Source Models](#targeted-open-source-models)
-- [Same-Wi-Fi Remote Hosting](#same-wi-fi-remote-hosting)
+- [Standalone Setup and Custom API Endpoints](#standalone-setup-and-custom-api-endpoints)
 - [Docker Services and Storage Backend Switching](#docker-services-and-storage-backend-switching)
 - [Microservices Breakdown](#microservices-breakdown)
 - [Project Tree Structure](#project-tree-structure)
@@ -71,7 +71,7 @@ Standard general-purpose chatbots fall short when writing multi-volume novels: t
 2. **Reinforced Personality Evolution (15-Dimension Trait DNA):** Six specialized writer agents run on continuous 15-dimension numerical trait vectors (`0.0`–`1.0`) that compile directly into runtime prompting directives and self-tune from explicit ratings, implicit author edit-distance diffs, and supervisor peer reviews.
 3. **Dynamic DAG Ingestion & Anti-Duplication:** Crawls arbitrary novel profile pages via a structured DAG plan, ingests `.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`, and raw messy copy-paste batches, tags metadata (`character_description`, `scenario`, `worldbuilding`, `combat_action`, etc.), and skips already-ingested chapters via URL, title, and SHA-256 content hashes.
 4. **Long-Form Plotline DAG Designer:** Breaks large creative instructions into an ordered Directed Acyclic Graph across **10 to 500 chapters** with customizable filler ratios, multiple branching plot options, and **Ask / Default / Turbo** automation modes.
-5. **Uncensored & Censored Targeted Models:** Dedicated routing between clean narrative models and uncensored dark/mature fiction or translation weights (running smoothly on **8 GB** and **16–32 GB RAM**, locally or on another laptop over the same Wi-Fi network).
+5. **Uncensored & Censored Targeted Models:** Dedicated routing between clean narrative models and uncensored dark/mature fiction or translation weights (running standalone on **8 GB** and **16–32 GB+ RAM**, with automatic genre/tag-based model selection and optional custom API endpoints in `.env`).
 6. **Universal Safe File Editing:** Works directly with **Zettlr, Obsidian, VS Code, and plain Markdown/text folders**, preserving YAML frontmatter and saving timestamped backups before every rewrite with one-click file and paragraph undo.
 7. **Continuous QLoRA Fine-Tuning Export:** Converts accepted prose, polished chapters, and translated references into genre-tagged instruction-following JSONL datasets and reproducible **Unsloth 4-bit QLoRA** training scripts.
 8. **Zero-Docker Default + Optional Enterprise Stack:** Runs immediately with SQLite Lite, local cosine vector retrieval, and an in-memory async event stream—or connects dynamically to PostgreSQL, Neo4j, Qdrant, Redis, and FlareSolverr via Docker Compose.
@@ -116,7 +116,7 @@ flowchart TD
     Trainer["model-trainer (Unsloth QLoRA Exporter)"]
     Local["Local SQLite Lite, Local Vectors, Event Bus"]
     Docker["Optional Docker: Postgres, Neo4j, Qdrant, Redis"]
-    Ollama["Local or Same-Wi-Fi LAN Ollama"]
+    Ollama["Local Ollama or Custom API Server"]
 
     UI <-->|"REST / WebSocket"| GW
     GW --> Ingest
@@ -279,44 +279,33 @@ Accepted prose and ingested chapters can be exported to genre-tagged JSONL conti
 
 ## Targeted Open-Source Models
 
-OmniScribe Studio retains full compatibility with **all** open-source novel-writing and translation ecosystems (via Ollama or `hf.co/...` GGUF imports), while changing its **defaults** from generic all-purpose chat models to **purpose-built fiction, uncensored creative writing, and dedicated translation models** sized for **8 GB** and **16–32 GB RAM**:
+Every recommended model and embedder is built directly into the **Models & Connections** installer list with descriptive tags so you can download only what fits your genre and hardware (or add custom Ollama / `hf.co/...` GGUF tags). Enable **Auto-Select Best Model** to let OmniScribe pick the best installed model automatically based on your novel's genre, language, and metadata tags.
 
-| Role | RAM Tier | Censored / Standard | Uncensored (Dark / Adult / Gore) |
-| --- | --- | --- | --- |
-| **Novel Writing & Plot** | 16–32 GB | `HammerAI/wayfarer:12b-q4_K_M` (7.5 GB) | `HammerAI/rocinante-v1.1:12b-q4_K_M` (7.5 GB) · `nchapman/mn-12b-mag-mell-r1` (8.1 GB) |
-| **Novel Writing & Plot** | 8 GB Lite | `fluffy/l3-8b-stheno-v3.2` (4.9 GB) | `fluffy/l3-8b-stheno-v3.2` (4.9 GB) |
-| **Raw Translation (CN/JP/KR → EN)** | 16–32 GB | `demonbyron/HY-MT1.5-7B` (4.7 GB) · `translategemma:12b` (8.1 GB) | `huihui_ai/hy-mt1.5-abliterated` (4.7 GB) |
-| **Raw Translation** | 8 GB Lite | `translategemma:4b` (3.3 GB) | `huihui_ai/hy-mt1.5-abliterated:1.8b` (1.2 GB) |
-| **Embeddings (Optional RAG)** | 8 GB / 16–32 GB | `nomic-embed-text:latest` (274 MB, 768-dim) · `bge-m3` (1.2 GB, 1024-dim multilingual) | — |
-
-### Additional Compatible Specialized Open-Source Models
-You can still configure and pull any specialized Wuxia/Xianxia/Dark-Fiction community tag directly from **Models & Connections**:
-- **`Dao-9B`** (classical Chinese Xianxia/Wuxia raw translation)
-- **`dolphin-mistral-nemo:12b`** (uncensored dark fantasy, horror, and mature fiction)
-- **`Violet_Twilight-v0.2` (12B GGUF)** (stylistic roleplay and prose merge via `hf.co/...`)
-- **`Command-R` (35B)** (extended-context continuity auditing for higher-memory hosts)
-- **`Sakura-GalTransl` (7B/14B)** (Japanese light novel & visual novel translation)
+| Model | Pull Tag | Size | RAM Tier | Tags | Best For |
+| --- | --- | --- | --- | --- | --- |
+| **Wayfarer 12B** | `HammerAI/wayfarer:12b-q4_K_M` | 7.5 GB | 16–32 GB | `narrative`, `plot`, `fantasy`, `xianxia`, `wuxia` | Clean dramatic prose, stakes, and long-form plotting |
+| **Rocinante v1.1 12B** | `HammerAI/rocinante-v1.1:12b-q4_K_M` | 7.5 GB | 16–32 GB | `uncensored`, `literary`, `dark-fantasy`, `horror`, `mature` | Vivid uncensored fiction and mature scenes |
+| **Dolphin Mistral-Nemo (12B)** | `CognitiveComputations/dolphin-mistral-nemo:12b` | 7.1 GB | 16–32 GB | `uncensored`, `dark-fantasy`, `horror`, `adult`, `gore` | Uncensored dark fantasy, horror, and brutal combat |
+| **Violet Twilight v0.2 (12B)** | `hf.co/Epiculous/Violet_Twilight-v0.2-GGUF:Q4_K_M` | 7.5 GB | 16–32 GB | `roleplay`, `prose-merge`, `character`, `dialogue`, `romance` | Stylistic roleplay, rich character voice, dialogue |
+| **Mag-Mell R1 12B** | `nchapman/mn-12b-mag-mell-r1` | 8.1 GB | 16–32 GB | `uncensored`, `storytelling`, `dialogue`, `long-form` | Long-form storytelling and character dynamics |
+| **Stheno v3.2 (8B)** | `fluffy/l3-8b-stheno-v3.2` | 4.9 GB | 8 GB | `8gb-lite`, `uncensored`, `fiction`, `roleplay`, `dialogue` | Fast low-RAM creative fiction and RP |
+| **Command-R (35B)** | `command-r` | 19.0 GB | 32 GB+ | `32gb-plus`, `continuity`, `rag`, `plot-audit`, `long-context` | Extended-context RAG continuity auditing |
+| **Dao-9B (Q8_0 GGUF)** | `hf.co/NikolayKozloff/dao-9b-Q8_0-GGUF` | 9.7 GB | 16–32 GB | `translation`, `chinese`, `xianxia`, `wuxia`, `glossary` | Classical Chinese Xianxia/Wuxia raw translation |
+| **HY-MT1.5 7B** | `demonbyron/HY-MT1.5-7B` | 4.7 GB | 16–32 GB | `translation`, `chinese`, `english`, `glossary`, `multilingual` | Dedicated CN/EN translation with terminology control |
+| **HY-MT1.5 Abliterated 7B** | `huihui_ai/hy-mt1.5-abliterated` | 4.7 GB | 16–32 GB | `translation`, `uncensored`, `chinese`, `dark-fantasy`, `mature` | Uncensored raw translation for mature/dark chapters |
+| **HY-MT1.5 Abliterated 1.8B** | `huihui_ai/hy-mt1.5-abliterated:1.8b` | 1.2 GB | 8 GB | `8gb-lite`, `translation`, `uncensored`, `chinese`, `fast` | Ultra-light uncensored translation |
+| **TranslateGemma 4B** | `translategemma:4b` | 3.3 GB | 8 GB | `8gb-lite`, `translation`, `multilingual`, `fast` | Fast 55-language literary translation |
+| **TranslateGemma 12B** | `translategemma:12b` | 8.1 GB | 16–32 GB | `translation`, `multilingual`, `literary` | Higher-fidelity literary translation |
+| **Sakura-GalTransl v3.7 (7B)** | `quantumcookie/Sakura-Galtransl-v3.7:7b` | 4.7 GB | 16–32 GB | `translation`, `japanese`, `light-novel`, `visual-novel`, `jp-to-zh` | Japanese light/visual novel translation (JP -> ZH) |
+| **Nomic Embed Text** | `nomic-embed-text:latest` | 0.27 GB | 8 GB | `embedding`, `rag`, `8gb-lite`, `english` | Lightweight 768-dim RAG embedder |
+| **BGE-M3** | `bge-m3` | 1.2 GB | 16–32 GB | `embedding`, `rag`, `multilingual`, `chinese`, `japanese` | 1024-dim multilingual RAG embedder |
 
 ---
 
-## Same-Wi-Fi Remote Hosting
+## Standalone Setup and Custom API Endpoints
 
-Offload model inference to a second laptop on the same Wi-Fi network:
-
-1. **On the hosting laptop**, expose Ollama to your local network and restart it:
-   ```powershell
-   [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
-   ```
-   Allow inbound TCP on port `11434` for Private networks in Windows Firewall.
-2. **Pull your targeted models** on the hosting laptop (or trigger pulls directly inside the app):
-   ```powershell
-   ollama pull translategemma:4b
-   ollama pull fluffy/l3-8b-stheno-v3.2
-   ollama pull HammerAI/wayfarer:12b-q4_K_M
-   ollama pull HammerAI/rocinante-v1.1:12b-q4_K_M
-   ollama pull bge-m3
-   ```
-3. **In OmniScribe Studio**, open **Models & Connections**, enter `http://<HOST-IP>:11434`, click **Test Connection**, select **8 GB Ultra-Lite** or **16–32 GB Balanced**, and save.
+- **Standalone Mode (Default):** Open **Models & Connections** in the app. If Ollama is not installed on your computer yet, click **Install Ollama** to run the official installer (or download from `https://ollama.com/download`), then check the models you want and click **Pull Selected**.
+- **Custom Model Server / External API:** If you already run an inference server or use an OpenAI-compatible API, set `LLM_BASE_URL` and `LLM_API_KEY` in `.env` (or paste your endpoint directly inside **Models & Connections**).
 
 ---
 

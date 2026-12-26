@@ -55,6 +55,7 @@ export interface ServiceHealthStatus {
 export interface RuntimeSettings {
   ollama_base_url: string;
   ram_tier: RamTier;
+  auto_model_selection: boolean;
   prose_model: string;
   uncensored_model: string;
   translation_model: string;
@@ -83,6 +84,24 @@ export interface TargetedModelSpec {
   censored: boolean;
   prompt_family: string;
   description: string;
+  tags: string[];
+  is_custom?: boolean;
+}
+
+export interface OllamaCliStatus {
+  cli_installed: boolean;
+  cli_path?: string | null;
+  version?: string | null;
+  os: string;
+  can_auto_install: boolean;
+  install_command: string;
+  download_url: string;
+}
+
+export interface ModelRecommendation {
+  model: string;
+  litellm_model: string;
+  reason: string;
 }
 
 export interface InstalledOllamaModel {

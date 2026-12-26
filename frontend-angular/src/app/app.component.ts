@@ -11,6 +11,8 @@ import type {
   ChatMessage,
   CrawlJob,
   LibraryNovel,
+  ModelRecommendation,
+  OllamaCliStatus,
   OllamaProbeResult,
   ParagraphBlock,
   PlotDag,
@@ -85,6 +87,7 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly runtimeSettings = signal<RuntimeSettings>({
     ollama_base_url: 'http://localhost:11434',
     ram_tier: '16_32gb',
+    auto_model_selection: true,
     prose_model: 'HammerAI/wayfarer:12b-q4_K_M',
     uncensored_model: 'HammerAI/rocinante-v1.1:12b-q4_K_M',
     translation_model: 'translategemma:4b',
@@ -103,8 +106,34 @@ export class AppComponent implements OnInit, OnDestroy {
 
   readonly modelCatalog = signal<TargetedModelSpec[]>([]);
   readonly ollamaProbe = signal<OllamaProbeResult | null>(null);
+  readonly ollamaCli = signal<OllamaCliStatus | null>(null);
+  readonly isInstallingOllama = signal(false);
   readonly isProbingOllama = signal(false);
   readonly customModelToPull = signal('');
+  readonly modelRoleFilter = signal<string>('all');
+  readonly selectedModelsToPull = signal<string[]>([]);
+  readonly recommendedModel = signal<ModelRecommendation | null>(null);
+
+  // Add Custom Model Form
+  readonly newModelId = signal('');
+  readonly newModelName = signal('');
+  readonly newModelRole = signal('prose_censored');
+  readonly newModelTier = signal('16_32gb');
+  readonly newModelCensored = signal(true);
+  readonly newModelTags = signal('');
+  readonly newModelDesc = signal('');
+
+  readonly filteredCatalog = computed(() => {
+    const f = this.modelRoleFilter();
+    const list = this.modelCatalog();
+    if (f === 'all') return list;
+    if (f === 'writing') return list.filter((m) => m.role === 'prose_censored');
+    if (f === 'uncensored') return list.filter((m) => !m.censored);
+    if (f === 'translation') return list.filter((m) => m.role.startsWith('translation'));
+    if (f === 'continuity') return list.filter((m) => m.role === 'audit_long_context');
+    if (f === 'embedding') return list.filter((m) => m.role === 'embedding');
+    return list;
+  });
 
   // Workspace & Manuscript Editor (Zettlr / Markdown / Plain Text)
   readonly workspacePath = signal('');
@@ -236,15 +265,17 @@ export class AppComponent implements OnInit, OnDestroy {
     await this.refreshHealthStatus();
 
     this.bootProgress.set(62);
-    this.bootStatusText.set('Loading targeted model registry & LAN preferences...');
+    this.bootStatusText.set('Loading targeted model registry & Ollama status...');
     await Promise.allSettled([
       this.loadRuntimeSettings(),
       this.loadModelCatalog(),
+      this.refreshOllamaCliStatus(),
       this.loadAgents(),
       this.refreshLibrary(),
       this.refreshCrawlJobs(),
       this.refreshPlotDags(),
     ]);
+    this.refreshRecommendation();
 
     this.connectWebSocketStreams();
     this.bootProgress.set(100);
@@ -336,6 +367,131 @@ export class AppComponent implements OnInit, OnDestroy {
       this.modelCatalog.set(res.catalog);
     } catch {
       // offline
+    }
+  }
+
+  async refreshOllamaCliStatus(): Promise<void> {
+    try {
+      this.ollamaCli.set(await this.api.getOllamaCliStatus());
+    } catch {
+      // offline
+    }
+  }
+
+  async installOllama(): Promise<void> {
+    this.isInstallingOllama.set(true);
+    this.isLogDrawerOpen.set(true);
+    try {
+      const res = await this.api.installLocalOllama();
+      if (res.status === 'already_installed') {
+        this.notify('ok', 'Ollama is already installed.');
+      } else if (res.status === 'manual_required') {
+        this.notify('info', res.message || 'Download Ollama from https://ollama.com/download.');
+      } else {
+        this.notify('info', 'Installing Ollama in background. Check Console Drawer for progress.');
+      }
+      await this.refreshOllamaCliStatus();
+    } catch (e) {
+      this.notify('err', `Ollama install failed: ${e}`);
+    } finally {
+      this.isInstallingOllama.set(false);
+    }
+  }
+
+  async toggleAutoModelSelection(enabled: boolean): Promise<void> {
+    await this.saveRuntimeSettings({ auto_model_selection: enabled });
+    await this.refreshRecommendation();
+  }
+
+  async refreshRecommendation(): Promise<void> {
+    try {
+      const installed = this.ollamaProbe()?.models.map((m) => m.name);
+      const rec = await this.api.recommendModel({
+        task: this.activeView() === 'plot' ? 'plot' : 'prose',
+        genre: this.selectedGenre(),
+        use_uncensored: this.useUncensoredModel(),
+        installed_models: installed,
+      });
+      this.recommendedModel.set(rec);
+    } catch {
+      // offline
+    }
+  }
+
+  toggleModelSelection(modelId: string): void {
+    this.selectedModelsToPull.update((curr) =>
+      curr.includes(modelId) ? curr.filter((x) => x !== modelId) : [...curr, modelId]
+    );
+  }
+
+  isModelSelected(modelId: string): boolean {
+    return this.selectedModelsToPull().includes(modelId);
+  }
+
+  isModelInstalled(modelId: string): boolean {
+    const installed = this.ollamaProbe()?.models || [];
+    const target = modelId.toLowerCase();
+    return installed.some((m) => {
+      const name = m.name.toLowerCase();
+      return name === target || name.startsWith(target + ':') || target.startsWith(name.split(':')[0] + ':');
+    });
+  }
+
+  async pullSelectedModels(): Promise<void> {
+    const list = this.selectedModelsToPull();
+    if (!list.length) {
+      this.notify('info', 'Select one or more models using the checkboxes first.');
+      return;
+    }
+    try {
+      await this.api.pullOllamaModelBatch(list, this.runtimeSettings().ollama_base_url);
+      this.isLogDrawerOpen.set(true);
+      this.notify('info', `Queued ${list.length} model(s) for download.`);
+    } catch (e) {
+      this.notify('err', `Batch pull failed: ${e}`);
+    }
+  }
+
+  async addCustomModel(): Promise<void> {
+    const id = this.newModelId().trim();
+    if (!id) {
+      this.notify('info', 'Enter an Ollama tag or hf.co GGUF repository reference.');
+      return;
+    }
+    try {
+      const tags = this.newModelTags()
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const res = await this.api.addCustomModel({
+        id,
+        display_name: this.newModelName().trim() || id,
+        role: this.newModelRole(),
+        ram_tier: this.newModelTier(),
+        params: 'Custom',
+        size_gb: 0,
+        censored: this.newModelCensored(),
+        description: this.newModelDesc().trim() || 'User-added custom model.',
+        tags: tags.length ? tags : ['custom'],
+      });
+      this.modelCatalog.set(res.catalog);
+      this.newModelId.set('');
+      this.newModelName.set('');
+      this.newModelTags.set('');
+      this.newModelDesc.set('');
+      this.notify('ok', `Added '${id}' to your installable catalog.`);
+    } catch (e) {
+      this.notify('err', `Could not add custom model: ${e}`);
+    }
+  }
+
+  async removeCustomModel(modelId: string): Promise<void> {
+    try {
+      const res = await this.api.removeCustomModel(modelId);
+      this.modelCatalog.set(res.catalog);
+      this.notify('info', `Removed '${modelId}'.`);
+    } catch (e) {
+      this.notify('err', `Remove failed: ${e}`);
     }
   }
 

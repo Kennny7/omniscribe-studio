@@ -5,6 +5,8 @@ import type {
   ChapterBackup,
   CrawlJob,
   LibraryNovel,
+  ModelRecommendation,
+  OllamaCliStatus,
   OllamaProbeResult,
   ParagraphBlock,
   PlotDag,
@@ -87,6 +89,58 @@ export class StudioApiService {
     return this.request('/api/models/pull', {
       method: 'POST',
       body: JSON.stringify({ model, ollama_base_url }),
+    });
+  }
+
+  pullOllamaModelBatch(models: string[], ollama_base_url?: string): Promise<{ status: string; count: number }> {
+    return this.request('/api/models/pull-batch', {
+      method: 'POST',
+      body: JSON.stringify({ models, ollama_base_url }),
+    });
+  }
+
+  getOllamaCliStatus(): Promise<OllamaCliStatus> {
+    return this.request('/api/models/ollama-status');
+  }
+
+  installLocalOllama(): Promise<{ status: string; message?: string; command?: string; download_url?: string }> {
+    return this.request('/api/models/ollama-install', { method: 'POST' });
+  }
+
+  addCustomModel(payload: {
+    id: string;
+    display_name: string;
+    role: string;
+    ram_tier: string;
+    params: string;
+    size_gb: number;
+    censored: boolean;
+    description: string;
+    tags: string[];
+  }): Promise<{ status: string; catalog: TargetedModelSpec[] }> {
+    return this.request('/api/models/custom', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  removeCustomModel(modelId: string): Promise<{ status: string; catalog: TargetedModelSpec[] }> {
+    return this.request(`/api/models/custom/${encodeURIComponent(modelId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  recommendModel(payload: {
+    task: string;
+    genre: string;
+    metadata_tags?: string[];
+    use_uncensored: boolean;
+    source_lang?: string;
+    installed_models?: string[];
+  }): Promise<ModelRecommendation> {
+    return this.request('/api/models/recommend', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   }
 
