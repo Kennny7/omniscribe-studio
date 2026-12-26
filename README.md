@@ -6,30 +6,78 @@
 
   [![Release v0.1.0](https://img.shields.io/badge/Release-v0.1.0-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.1.0)
   [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+  [![uv Workspace](https://img.shields.io/badge/uv-Workspace-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](https://docs.astral.sh/uv/)
+  [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
   [![Angular 22](https://img.shields.io/badge/Angular_22-DD0031?style=for-the-badge&logo=angular&logoColor=white)](https://angular.dev)
   [![Tauri 2](https://img.shields.io/badge/Tauri_2-24C8DB?style=for-the-badge&logo=tauri&logoColor=111827)](https://v2.tauri.app)
   [![License](https://img.shields.io/badge/License-Apache_2.0-22c55e?style=for-the-badge)](LICENSE)
 
   <p>
-    <a href="#one-click-desktop-start">Desktop Start</a> ·
-    <a href="#interface-preview">Interface</a> ·
-    <a href="#key-capabilities">Capabilities</a> ·
-    <a href="#targeted-local-models">Targeted Models</a> ·
-    <a href="#same-wi-fi-remote-hosting">LAN Hosting</a> ·
-    <a href="#architecture">Architecture</a> ·
-    <a href="docs/CONTRIBUTING.md">Contributing</a>
+    <a href="#overview"><kbd> Overview </kbd></a> ·
+    <a href="#architecture"><kbd> Architecture </kbd></a> ·
+    <a href="#one-click-desktop-start"><kbd> Quick Start </kbd></a> ·
+    <a href="#supported-genres-categories-and-uncensored-writing"><kbd> Genres </kbd></a> ·
+    <a href="#multi-agent-council-and-reinforcement-learning-trait-dna"><kbd> RL Trait DNA </kbd></a> ·
+    <a href="#targeted-open-source-models"><kbd> Models </kbd></a> ·
+    <a href="#api-reference"><kbd> API </kbd></a>
+  </p>
+
+  <p>
+    <a href="services/shared-core/src/shared_core/model_registry.py"><kbd> shared-core </kbd></a> |
+    <a href="services/core-gateway/src/core_gateway/main.py"><kbd> core-gateway </kbd></a> |
+    <a href="services/ingestion-scraper/src/ingestion_scraper/dag_crawler.py"><kbd> ingestion-scraper </kbd></a> |
+    <a href="services/translation-pipeline/src/translation_pipeline/translator.py"><kbd> translation-pipeline </kbd></a> |
+    <a href="services/agent-swarm/src/agent_swarm/trait_engine.py"><kbd> agent-swarm </kbd></a> |
+    <a href="services/manuscript-editor/src/manuscript_editor/workspace_manager.py"><kbd> manuscript-editor </kbd></a> |
+    <a href="services/rag-lore-engine/src/rag_lore_engine/lore_auditor.py"><kbd> rag-lore-engine </kbd></a> |
+    <a href="services/model-trainer/src/model_trainer/unsloth_trainer.py"><kbd> model-trainer </kbd></a>
   </p>
 
 </div>
 
 ---
 
-OmniScribe Studio is a **local-first, VS Code-style desktop IDE** built for authors, translators, and world-builders working on long-form fiction across Fantasy, Xianxia, Wuxia, Sci-Fi, Mystery, Romance, Horror, Cyberpunk, Steampunk, and mature/dark genres.
+## Table of Contents
 
-It runs completely **without Docker** in Zero-Config SQLite Lite mode, works directly with **Zettlr, Obsidian, and plain Markdown/text folders**, supports **targeted censored and uncensored local models** (from 8 GB to 32 GB RAM), and lets you offload inference to **another laptop on your same Wi-Fi network**.
+- [Overview](#overview)
+- [Interface Preview](#interface-preview)
+- [Architecture](#architecture)
+- [One-Click Desktop Start](#one-click-desktop-start)
+- [Supported Genres, Categories, and Uncensored Writing](#supported-genres-categories-and-uncensored-writing)
+- [Multi-Agent Council and Reinforcement Learning Trait DNA](#multi-agent-council-and-reinforcement-learning-trait-dna)
+- [Dynamic Crawling, Multi-Format Ingestion, and Deduplication](#dynamic-crawling-multi-format-ingestion-and-deduplication)
+- [Optional RAG and Creative Style Synthesis](#optional-rag-and-creative-style-synthesis)
+- [Long-Form Plotline DAG Designer](#long-form-plotline-dag-designer)
+- [Universal Workspace Integration (Zettlr, Obsidian, Markdown, Text)](#universal-workspace-integration-zettlr-obsidian-markdown-text)
+- [Targeted Open-Source Models](#targeted-open-source-models)
+- [Same-Wi-Fi Remote Hosting](#same-wi-fi-remote-hosting)
+- [Docker Services and Storage Backend Switching](#docker-services-and-storage-backend-switching)
+- [Microservices Breakdown](#microservices-breakdown)
+- [Project Tree Structure](#project-tree-structure)
+- [API Reference](#api-reference)
+- [Verification, Testing, and CI/CD](#verification-testing-and-cicd)
+- [Security Note](#security-note)
+- [License](#license)
+
+---
+
+## Overview
+
+**OmniScribe Studio** (*Codename: DaoForge*) is a **local-first, VS Code-style desktop IDE** and modular microservices suite engineered specifically for authors, novelists, world-builders, and translators writing long-form fiction across **Xianxia, Wuxia, Xuanhuan, Martial Arts, Western & Epic Fantasy, LitRPG/Progression, Wizardry, Cyberpunk, Steampunk, Sci-Fi, Urban Supernatural, Medieval Fiction, Historical Fiction, Romance, Mystery, Horror, and Dark/Mature Fiction**.
+
+Standard general-purpose chatbots fall short when writing multi-volume novels: they drift from continuity, repeat formulaic clichés, compress entire story arcs into a single chapter, and censor gritty combat or mature themes. OmniScribe Studio solves these problems end to end:
+
+1. **Zero Chatbot Cliches:** Deterministic post-processing (`AntiClicheScrubber`) strips em-dashes (`—`), en-dashes (`–`), semicolons (`;`), and robotic phrasing (`a testament to`, `a shiver ran down his spine`, `couldn't help but`, `a tapestry of`, `eyes widened in shock`).
+2. **Reinforced Personality Evolution (15-Dimension Trait DNA):** Six specialized writer agents run on continuous 15-dimension numerical trait vectors (`0.0`–`1.0`) that compile directly into runtime prompting directives and self-tune from explicit ratings, implicit author edit-distance diffs, and supervisor peer reviews.
+3. **Dynamic DAG Ingestion & Anti-Duplication:** Crawls arbitrary novel profile pages via a structured DAG plan, ingests `.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`, and raw messy copy-paste batches, tags metadata (`character_description`, `scenario`, `worldbuilding`, `combat_action`, etc.), and skips already-ingested chapters via URL, title, and SHA-256 content hashes.
+4. **Long-Form Plotline DAG Designer:** Breaks large creative instructions into an ordered Directed Acyclic Graph across **10 to 500 chapters** with customizable filler ratios, multiple branching plot options, and **Ask / Default / Turbo** automation modes.
+5. **Uncensored & Censored Targeted Models:** Dedicated routing between clean narrative models and uncensored dark/mature fiction or translation weights (running smoothly on **8 GB** and **16–32 GB RAM**, locally or on another laptop over the same Wi-Fi network).
+6. **Universal Safe File Editing:** Works directly with **Zettlr, Obsidian, VS Code, and plain Markdown/text folders**, preserving YAML frontmatter and saving timestamped backups before every rewrite with one-click file and paragraph undo.
+7. **Continuous QLoRA Fine-Tuning Export:** Converts accepted prose, polished chapters, and translated references into genre-tagged instruction-following JSONL datasets and reproducible **Unsloth 4-bit QLoRA** training scripts.
+8. **Zero-Docker Default + Optional Enterprise Stack:** Runs immediately with SQLite Lite, local cosine vector retrieval, and an in-memory async event stream—or connects dynamically to PostgreSQL, Neo4j, Qdrant, Redis, and FlareSolverr via Docker Compose.
 
 <div align="center">
-  <img src="docs/assets/workflow-visual.svg" alt="OmniScribe Studio End-to-End Pipeline" width="100%" />
+  <img src="docs/assets/workflow-visual.svg" alt="OmniScribe Studio End-to-End Literary Pipeline" width="100%" />
 </div>
 
 ---
@@ -37,80 +85,201 @@ It runs completely **without Docker** in Zero-Config SQLite Lite mode, works dir
 ## Interface Preview
 
 <div align="center">
-  <img src="docs/assets/ui-preview.svg" alt="OmniScribe Studio VS Code-style Workbench" width="100%" />
+  <img src="docs/assets/ui-preview.svg" alt="OmniScribe Studio VS Code-Style Desktop Workbench" width="100%" />
 </div>
 
-Designed like a calm modern editor rather than a cluttered dashboard:
-- **Themes:** Dark Obsidian, Warm Parchment Light, Neutral Grey, and automatic OS matching.
-- **Contextual Help (`?`):** Every major setting includes an inline question-mark toggletip explaining exactly what it does.
-- **Built-in Studio Guide:** Step-by-step walkthrough inside the app for non-technical authors.
-- **Live Output & DAG Telemetry Drawer:** Watch crawl steps, deduplication counts, translation batches, plot DAG nodes, and model downloads in real time.
+- **VS Code-Style Navigation:** Left Activity Bar switching between **Manuscript Workspace**, **Dynamic Crawler & Ingest**, **Plotline DAG Designer**, **AI Writer Council**, **Models & Connections**, and the built-in **Studio Guide**.
+- **Themes:** Dark Obsidian, Warm Parchment Light, Neutral Grey Studio, and OS-aware Auto mode.
+- **Contextual Help (`?`):** Inline question-mark-in-circle toggletips beside every major control explaining what the option does in plain language.
+- **Non-Blocking Parallel Chat & Live Telemetry Drawer:** Keep typing and dispatching tasks while multiple agents collaborate asynchronously and crawl/plot/translation/pull logs stream live.
+
+---
+
+## Architecture
+
+<div align="center">
+  <img src="docs/assets/architecture.svg" alt="OmniScribe Studio System Architecture" width="100%" />
+</div>
+
+<details>
+<summary><b>Expand text Mermaid source (compatible syntax)</b></summary>
+
+```mermaid
+flowchart TD
+    UI["Angular 22 and Tauri 2 Desktop Workbench"]
+    GW["core-gateway (FastAPI :8000)"]
+    Ingest["ingestion-scraper (DAG Crawler, File, Paste)"]
+    Trans["translation-pipeline (TranslateGemma / HY-MT1.5)"]
+    Editor["manuscript-editor (Zettlr MD, Backups, Undo)"]
+    Swarm["agent-swarm (6-Agent Council, Trait DNA, Plot DAG)"]
+    Lore["rag-lore-engine (Optional Tagged RAG and Auditor)"]
+    Trainer["model-trainer (Unsloth QLoRA Exporter)"]
+    Local["Local SQLite Lite, Local Vectors, Event Bus"]
+    Docker["Optional Docker: Postgres, Neo4j, Qdrant, Redis"]
+    Ollama["Local or Same-Wi-Fi LAN Ollama"]
+
+    UI <-->|"REST / WebSocket"| GW
+    GW --> Ingest
+    GW --> Trans
+    GW --> Editor
+    GW --> Swarm
+    GW --> Lore
+    GW --> Trainer
+    Ingest --> Local
+    Swarm --> Local
+    Lore --> Local
+    Local -.->|"Optional upgrade"| Docker
+    Trans --> Ollama
+    Editor --> Ollama
+    Swarm --> Ollama
+    Lore --> Ollama
+```
+
+</details>
 
 ---
 
 ## One-Click Desktop Start
 
 ### Option A: Packaged Desktop Installer (Recommended for Non-Technical Users)
-1. Download the `v0.1.0` installer for your OS from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.1.0):
+1. Download the `v0.1.0` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.1.0):
    - **Windows:** `.exe` (NSIS) or `.msi`
    - **Linux:** `.AppImage` or `.deb`
    - **macOS:** `.dmg`
-2. Launch OmniScribe Studio. No Docker setup is required—local SQLite storage, local vector retrieval, and live in-app streaming start automatically.
+2. Launch OmniScribe Studio. No Docker setup is required—local SQLite storage, local vector retrieval, and live streaming work automatically.
 
-### Option B: One-Click Source Launch (Windows)
-Double-click `scripts\launch_desktop.bat` to automatically create `.env`, start the FastAPI gateway in local SQLite mode, and open the desktop UI.
+### Option B: One-Click Windows Source Launch
+Double-click `scripts\launch_desktop.bat` to create `.env` if missing, start the FastAPI gateway in local SQLite mode, and launch the desktop UI (or browser fallback).
 
 ### Option C: Developer Setup
 ```bash
 cp .env.example .env
+uv python pin 3.12
 uv sync --all-packages --dev
-uv run uvicorn core_gateway.main:app --reload --port 8000
+uv run uvicorn core_gateway.main:app --reload --host 0.0.0.0 --port 8000
 ```
+- Interactive Swagger API Docs: `http://localhost:8000/docs`
+- Health Diagnostics: `http://localhost:8000/api/health`
+
 In a second terminal:
 ```bash
 cd frontend-angular
 npm ci
 npm run start
 ```
-*(Optional)* To enable PostgreSQL, Neo4j, Qdrant, Redis, and FlareSolverr containers:
+To build or run natively with Tauri 2 (requires [Rust & Cargo](https://rustup.rs/)):
+```bash
+cd frontend-angular
+npx tauri dev
+npx tauri build
+```
+
+*(Optional)* Start the full Docker enterprise persistence stack:
 ```bash
 docker compose up -d
 ```
 
 ---
 
-## Key Capabilities
+## Supported Genres, Categories, and Uncensored Writing
 
-### 1. Dynamic DAG Web Crawler & Multi-Format Ingestion
-- **Dynamic Structure Inspection:** Submit a novel profile page, table-of-contents URL, or chapter URL. The crawler inspects page structure, builds a structured DAG crawling plan using your selected censored or uncensored model, and discovers ordered chapter links dynamically across unknown sites.
-- **Automatic Deduplication:** Chapter URLs, normalized titles, and SHA-256 content hashes are tracked per project. If you ingest 100 chapters today and re-run the same novel later with 200 chapters, chapters 1–100 are skipped automatically and only chapters 101–200 are fetched.
-- **Metadata Tagging:** Every chapter and chunk is tagged (`character_description`, `scenario`, `worldbuilding`, `dialogue`, `combat_action`, `cultivation_system`, `romance_mature`, `plot_twist`, `filler_slice_of_life`) so retrieval pulls exactly the type of scene reference you need.
-- **Multi-Format & Messy Paste Batches:** Ingest `.epub`, `.pdf`, `.docx`, `.doc` (via LibreOffice/antiword when installed), `.md`, `.txt`, or paste large batches of rough copy-pasted text (character sheets, world notes, raw chapters) directly—broken grammar or typos are handled cleanly.
-- **Targeted Translation:** Detected non-English raw chapters are routed through your targeted translation model (with glossary consistency and optional uncensored translation mode).
-- **Honest Failure Handling:** Optional user-supplied extraction endpoints (such as a configured Firecrawl API or FlareSolverr instance) are supported. If a site remains unreachable or gated behind an anti-bot/CAPTCHA challenge after bounded retries, the DAG stops cleanly and reports the failure reason instead of looping indefinitely.
+OmniScribe Studio ships with built-in genre routing, terminology handling, continuity checks, and dedicated censored/uncensored specialist profiles for all major fiction styles:
 
-### 2. Optional RAG & Original Style Synthesis
-- **Always Optional:** Toggle **RAG ON/OFF** anytime in the top bar. If you do not want existing novels in your database to influence a project, skip them completely.
-- **Never Verbatim Copying:** Choose between *No Reference Style*, *Creative Inspiration*, and *Structural Rhythm Only*. System directives guide the model to absorb pacing and tone while inventing 100% original prose, dialogue, and plot events.
-- **Works Without Docker:** Includes a built-in SQLite cosine-similarity vector store fallback whenever Qdrant is offline.
-
-### 3. Long-Form Plotline DAG Designer
-- Breaks large creative instructions into an ordered **Directed Acyclic Graph (DAG)** of dependent steps (`decompose_goal` → `reference_synthesis` → `macro_arcs` → `filler_pacing` → `branch_options` → `chapter_windows` → `continuity_check`).
-- Supports **10 to 500 chapter horizons** so complex stories breathe across dozens or hundreds of chapters instead of cramming everything into one chapter.
-- Balances main arcs with configurable **filler / slice-of-life ratios** and returns **multiple development options** to choose from.
-- **Automation Modes:** Choose **Ask** (inspect plan before executing), **Default** (pause at branching choices), or **Turbo** (auto-run end-to-end).
-
-### 4. Universal Workspace Integration (Zettlr, Obsidian, Markdown & Plain Text)
-- Open any local folder of `.md`, `.markdown`, or `.txt` chapters directly.
-- Preserves YAML frontmatter used by Zettlr, Obsidian, and static-site tools.
-- **Plot Till Now Reader:** Reads chapters sequentially into a low-RAM rolling summary so the model stays aware of past events.
-- **Always-On Backups & Undo:** Every file save automatically creates a timestamped snapshot inside `.omniscribe_backups/` before modifying the chapter. Undo any individual paragraph version or roll back the entire file in one click.
+| Genre / Category | Focus, World Elements & Style Support |
+| --- | --- |
+| **Xianxia & Cultivation** | Qi condensation, dantian, golden cores, Nascent Soul, heavenly tribulations, Daoist philosophy, sect hierarchy, secret realms. |
+| **Wuxia & Martial Arts** | Jianghu honor codes, inner strength, meridian pathways, sword/saber stances, clan feuds, martial tournaments. |
+| **Xuanhuan & Progression / LitRPG** | Hybrid eastern/western power systems, bloodlines, alchemy, artifacts, tiered progression arcs. |
+| **Western & Epic Fantasy** | High magic/wizardry systems, arcane rules, medieval geopolitics, kingdoms, dungeons, mythical beasts. |
+| **Cyberpunk & Sci-Fi** | Megacorporations, chrome/implants, netrunning, noir dystopias, orbital colonies, hard sci-fi stakes. |
+| **Steampunk & Victorian** | Clockwork machinery, airships, brass aesthetics, alchemical guilds, Victorian intrigue. |
+| **Romance & Drama** | Slow-burn emotional tension, relationship dynamics, witty banter, dialogue subtext, dual-POV beats. |
+| **Urban Supernatural & Mystery** | Hidden societies, investigative plotting, foreshadowing payoffs, modern dialogue cadence. |
+| **Horror & Eldritch** | Psychological dread, survival atmosphere, sensory tension, slow escalation. |
+| **Dark, Grim & Mature Fiction** | Unfiltered combat brutality, morally gray arcs, gore, and mature romance routed cleanly to uncensored local models. |
 
 ---
 
-## Targeted Local Models
+## Multi-Agent Council and Reinforcement Learning Trait DNA
 
-Instead of defaulting to generic all-purpose chat models, OmniScribe Studio curates **purpose-built fiction, uncensored creative writing, and dedicated literary translation models** sized for **8 GB** and **16–32 GB RAM** machines:
+Six specialized agents collaborate asynchronously via `@mentions` and dynamic topic routing:
+
+| Agent ID | Role | Specialization & Default Routing |
+| --- | --- | --- |
+| `director_alfred` | Orchestrator | Plot architecture, pacing balance, multi-chapter forecasting, DAG planning. |
+| `pip_continuity` | Supervisor | Lore/continuity auditing, power-scaling consistency, character motivation checks, peer reviews. |
+| `grandmaster_lin` | Genre Specialist | Xianxia, Wuxia, cultivation realms, archaic noble cadence, poetic imagery. |
+| `nyx_unfiltered` | Uncensored Specialist | Dark fantasy, horror, visceral combat, mature romance, routed to uncensored 8B/12B weights. |
+| `kael_blades` | Sub-Agent | Kinetic combat choreography, weapon mechanics, cyberpunk/steampunk action sequences. |
+| `lyra_voice` | Sub-Agent | Dialogue polishing, banter, character voice differentiation, memorable quotes. |
+
+### How Reinforcement Learning Evolves Agent Behavior
+
+Each agent maintains a **15-dimension continuous Trait DNA vector** clamped inside per-agent `[floor, ceiling]` safety bounds (so `pip_continuity` never loses skepticism, `grandmaster_lin` preserves classical cadence, etc.):
+
+**The 15 Trait Dimensions (exact keys in `trait_engine.py`):**
+`formality` · `curiosity` · `assertiveness` · `warmth` · `directness` · `skepticism` · `playfulness` · `verbosity` · `grimness` · `poeticism` · `archaism` · `pacing_speed` · `sensory_detail` · `combat_brutality` · `sensuality`
+
+**Three Feedback Channels (`feedback_engine.py`):**
+1. **Explicit Ratings:** Click `+1 Good` / `-1 Refine` or send `/rate good|bad <agent_id> [comment]` in chat (e.g., feedback mentioning `wordy`, `bland`, or `tame` adjusts verbosity, poeticism, sensory detail, grit, or sensuality).
+2. **Implicit Author Edit Distance:** Compares the agent's draft against the author's final edited text (`SequenceMatcher` ratio + length ratio). Heavy trimming lowers verbosity and raises directness; expansion boosts sensory detail and verbosity; high acceptance reinforces assertiveness.
+3. **Inter-Agent Peer Review:** When supervisors (`pip_continuity` or `director_alfred`) review specialist output, they apply gentle bounded trait updates automatically.
+
+Every update is persisted to SQLite/PostgreSQL (`trait_evolution_log`), appended to `data/trait_engine/trait_evolution_log.jsonl`, and supports full rollback (`rollback_agent_traits`).
+
+### Continuous Fine-Tuning (`model-trainer`)
+Accepted prose and ingested chapters can be exported to genre-tagged JSONL continuation pairs (`data/training_datasets/`) alongside auto-generated **Unsloth 4-bit QLoRA** scripts (`data/lora_adapters/`) for incremental local GPU fine-tuning.
+
+---
+
+## Dynamic Crawling, Multi-Format Ingestion, and Deduplication
+
+- **Dynamic Profile-to-TOC Crawl DAG (`dag_crawler.py`):** Accepts a novel profile page, table-of-contents page, or direct chapter URL. Steps run sequentially with live telemetry:
+  `inspect_profile` → `ai_selector_plan` → `discover_chapters` → `deduplicate_manifest` → `fetch_chapters` → `tag_metadata` → `translate_raws` → `index_vectors`.
+- **Encoding Auto-Detection:** Cleanly decodes `UTF-8`, `GB18030`, `GBK`, and `Big5` raw novel pages and strips common noise/navigation/watermark text.
+- **Universal + Adapter Extraction:** Combines optional site selector hints with a general densest-text-container and chapter-link heuristic so previously unseen websites work dynamically.
+- **Incremental Deduplication:** Tracks chapter URLs, normalized titles, and per-section SHA-256 content hashes. Re-crawling a 200-chapter novel after previously ingesting 100 chapters automatically skips chapters 1–100 and only fetches 101–200.
+- **Metadata Tagging:** Labels chapters and chunks with `character_description`, `scenario`, `worldbuilding`, `dialogue`, `combat_action`, `cultivation_system`, `romance_mature`, `plot_twist`, and `filler_slice_of_life`.
+- **Multi-Format Files & Messy Copy-Paste Batches:**
+  - `.epub` (`ebooklib`), `.pdf` (`pypdf`), `.docx` (`python-docx`), `.doc` (uses `antiword`/LibreOffice when installed), `.md`, `.txt`.
+  - **Raw Batch Paste:** Paste large batches of character designs, lore notes, or rough cut chapters directly—even with broken grammar or typos—and OmniScribe cleans, splits, deduplicates, tags, translates, and optionally indexes them.
+- **Targeted Translation:** Detected non-English raw chapters (Chinese/Japanese/Korean) are translated in parallel batches with glossary consistency using your selected translation model (`TranslateGemma`, `HY-MT1.5`, or uncensored abliterated translation weights).
+- **Honest Failure Handling:** Supports optional user-configured Firecrawl API or FlareSolverr endpoints for tough pages. If a site fails after bounded retries or presents a Cloudflare/CAPTCHA/anti-bot challenge, the crawler stops cleanly and reports the exact reason rather than looping indefinitely.
+
+---
+
+## Optional RAG and Creative Style Synthesis
+
+- **Always Optional:** Toggle **RAG ON/OFF** anytime from the top bar. Skip reference novels entirely when writing from scratch.
+- **Creative Synthesis (Never Verbatim Copying):** Choose `No Reference Style`, `Creative Inspiration`, or `Structural Rhythm Only`. System prompts instruct models to study pacing, tone, and sensory rhythm while inventing 100% original prose, dialogue, and plot events.
+- **Metadata-Filtered Retrieval:** Pull specifically `character_description`, `scenario`, `combat_action`, or `worldbuilding` snippets when drafting or planning matching scenes.
+- **Works Offline Without Docker:** Local SQLite cosine-similarity storage (`lore_chunks` table) automatically replaces Qdrant whenever Docker services are off.
+
+---
+
+## Long-Form Plotline DAG Designer
+
+- Decomposes large creative requests into an ordered DAG:
+  `decompose_goal` → `reference_synthesis` → `macro_arcs` → `filler_pacing` → `branch_options` → `chapter_windows` → `continuity_check`.
+- **Multi-Volume Horizons (10–500 Chapters):** Distributes arcs across dozens or hundreds of chapters instead of cramming events into one chapter.
+- **Main Plot + Fillers:** Configurable filler/slice-of-life percentage (`0%`–`50%`) between major climaxes.
+- **Multiple Development Options:** Proposes distinct narrative branches (e.g., escalating conflict, slow-burn intrigue, character/world odyssey) for you to choose from.
+- **Automation Modes:** **Ask** (plan first, await approval), **Default** (run safe steps, pause at branch choices), or **Turbo** (execute all nodes automatically end-to-end).
+
+---
+
+## Universal Workspace Integration (Zettlr, Obsidian, Markdown, Text)
+
+- Open any local directory containing `.md`, `.markdown`, or `.txt` chapters (works cleanly with **Zettlr**, **Obsidian**, **VS Code**, and plain folders).
+- **Frontmatter Safe:** Preserves YAML frontmatter headers and tags on read and rewrite.
+- **Plot Till Now Rolling Summary:** Reads chapters sequentially so low-RAM machines build an accurate story-so-far summary without overflowing context windows.
+- **Always-On Backups & Undo:** Every file write atomically saves a timestamped snapshot inside `<workspace>/.omniscribe_backups/` before altering the chapter. Undo individual paragraphs (via SQLite/Postgres version history) or restore any previous file backup in one click.
+
+---
+
+## Targeted Open-Source Models
+
+OmniScribe Studio retains full compatibility with **all** open-source novel-writing and translation ecosystems (via Ollama or `hf.co/...` GGUF imports), while changing its **defaults** from generic all-purpose chat models to **purpose-built fiction, uncensored creative writing, and dedicated translation models** sized for **8 GB** and **16–32 GB RAM**:
 
 | Role | RAM Tier | Censored / Standard | Uncensored (Dark / Adult / Gore) |
 | --- | --- | --- | --- |
@@ -120,20 +289,26 @@ Instead of defaulting to generic all-purpose chat models, OmniScribe Studio cura
 | **Raw Translation** | 8 GB Lite | `translategemma:4b` (3.3 GB) | `huihui_ai/hy-mt1.5-abliterated:1.8b` (1.2 GB) |
 | **Embeddings (Optional RAG)** | 8 GB / 16–32 GB | `nomic-embed-text:latest` (274 MB, 768-dim) · `bge-m3` (1.2 GB, 1024-dim multilingual) | — |
 
-You can pull any custom Ollama or `hf.co/...` GGUF tag directly inside **Models & Connections**.
+### Additional Compatible Specialized Open-Source Models
+You can still configure and pull any specialized Wuxia/Xianxia/Dark-Fiction community tag directly from **Models & Connections**:
+- **`Dao-9B`** (classical Chinese Xianxia/Wuxia raw translation)
+- **`dolphin-mistral-nemo:12b`** (uncensored dark fantasy, horror, and mature fiction)
+- **`Violet_Twilight-v0.2` (12B GGUF)** (stylistic roleplay and prose merge via `hf.co/...`)
+- **`Command-R` (35B)** (extended-context continuity auditing for higher-memory hosts)
+- **`Sakura-GalTransl` (7B/14B)** (Japanese light novel & visual novel translation)
 
 ---
 
 ## Same-Wi-Fi Remote Hosting
 
-If your writing laptop has limited RAM, run Ollama on a second laptop connected to the same Wi-Fi network:
+Offload model inference to a second laptop on the same Wi-Fi network:
 
-1. **On the hosting laptop**, expose Ollama on the local network and restart it:
+1. **On the hosting laptop**, expose Ollama to your local network and restart it:
    ```powershell
    [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
    ```
-   *(Ensure Windows Firewall allows inbound TCP on port `11434` on Private networks.)*
-2. **Pull targeted models** from the hosting laptop (or trigger pulls directly from OmniScribe Studio):
+   Allow inbound TCP on port `11434` for Private networks in Windows Firewall.
+2. **Pull your targeted models** on the hosting laptop (or trigger pulls directly inside the app):
    ```powershell
    ollama pull translategemma:4b
    ollama pull fluffy/l3-8b-stheno-v3.2
@@ -141,52 +316,132 @@ If your writing laptop has limited RAM, run Ollama on a second laptop connected 
    ollama pull HammerAI/rocinante-v1.1:12b-q4_K_M
    ollama pull bge-m3
    ```
-3. **In OmniScribe Studio**, open **Models & Connections**, set the host URL to `http://<HOST-LAPTOP-IP>:11434`, click **Test Connection**, select your RAM preset, and save.
+3. **In OmniScribe Studio**, open **Models & Connections**, enter `http://<HOST-IP>:11434`, click **Test Connection**, select **8 GB Ultra-Lite** or **16–32 GB Balanced**, and save.
 
 ---
 
-## Architecture
+## Docker Services and Storage Backend Switching
 
-```mermaid
-flowchart TD
-    UI["Angular 22 / Tauri 2 Desktop Workbench"] <-->|REST + WebSocket| GW["core-gateway (FastAPI :8000)"]
+| Mode | Relational DB | Knowledge Graph | Vector RAG | Event Stream |
+| --- | --- | --- | --- | --- |
+| **Local Lite (Default)** | SQLite (`data/trait_engine/traits.db`) | Relational Graph Mirror | Local Cosine Vector Table (`lore_chunks`) | In-Memory Async Event Bus |
+| **Docker Services (Optional)** | PostgreSQL 16 (`:5432`) | Neo4j 5 (`:7687`) | Qdrant (`:6333`) | Redis 7.4 Streams (`:6379`) |
 
-    subgraph Engines["Modular Python Workspace (uv)"]
-        Ingest["ingestion-scraper (Dynamic DAG Crawler, File & Paste)"]
-        Trans["translation-pipeline (TranslateGemma / HY-MT1.5)"]
-        Editor["manuscript-editor (Zettlr MD, Backups, Undo, Anti-Cliche)"]
-        Swarm["agent-swarm (15-Dim Trait DNA & Plotline DAG)"]
-        Lore["rag-lore-engine (Optional Metadata-Tagged RAG & Auditor)"]
-        Trainer["model-trainer (Unsloth QLoRA Dataset Exporter)"]
-    end
+Switch between Local Lite and Docker Services at any time inside **Models & Connections → Storage Backend** (`POST /api/settings/storage-mode`).
 
-    GW --> Engines
-    Engines --> Local["Zero-Config SQLite Lite + Local Vectors + Async Event Bus"]
-    Engines -.-> Docker["Optional Docker: PostgreSQL + Neo4j + Qdrant + Redis"]
-    Engines --> Ollama["Local or Same-Wi-Fi LAN Ollama (Targeted Models)"]
+---
+
+## Microservices Breakdown
+
+| Service | Purpose |
+| --- | --- |
+| `services/shared-core` | Pydantic config (`config.py`), curated targeted model registry + runtime settings (`model_registry.py`), dual-mode DB failover & local vector/event bus (`enterprise_database_service.py`). |
+| `services/core-gateway` | FastAPI REST hub + zero-Docker `/ws/stream` WebSocket multiplexer (`main.py`). |
+| `services/ingestion-scraper` | Dynamic DAG web crawler (`dag_crawler.py`), hybrid site/universal extractors & anti-bot detector (`site_adapters.py`), multi-format file parser & batch paste ingestion (`parser_and_scraper.py`). |
+| `services/translation-pipeline` | Parallel glossary-aware raw-to-English translator with model-native prompting (`translator.py`). |
+| `services/agent-swarm` | 6-agent council (`orchestrator.py`), 15-dim Trait DNA (`trait_engine.py`), dynamic prompt compiler (`dynamic_prompt_builder.py`), topic router (`topic_router.py`), multi-channel RL feedback (`feedback_engine.py`), and Plotline DAG Designer (`plot_dag_engine.py`). |
+| `services/manuscript-editor` | Parallel paragraph editor + `AntiClicheScrubber` + paragraph undo (`editor_engine.py`), universal Zettlr/Markdown folder manager + backups + rolling Plot-Till-Now (`workspace_manager.py`). |
+| `services/rag-lore-engine` | Optional metadata-tagged GraphRAG retrieval, continuity auditing, and multi-branch plot prediction (`lore_auditor.py`). |
+| `services/model-trainer` | Genre-tagged JSONL dataset exporter & Unsloth 4-bit QLoRA training script generator (`unsloth_trainer.py`). |
+
+---
+
+## Project Tree Structure
+
+<details>
+<summary><b>Click to Expand / Collapse Project Tree</b></summary>
+
+```text
+omniscribe-studio/
+├── .github/workflows/
+│   ├── ci.yml                                 # Ruff, pytest, and Angular build CI
+│   └── release.yml                            # Multi-OS Tauri desktop release (.exe/.msi/.AppImage/.dmg)
+├── .env.example                               # Clean configuration template (no secrets)
+├── docker-compose.yml                         # Optional Postgres, Neo4j, Qdrant, Redis, FlareSolverr
+├── pyproject.toml                             # Root uv workspace (v0.1.0)
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── CONTRIBUTING.md
+│   └── assets/                                # Logo, PNG app icon, hero banner, workflow, UI & architecture SVGs
+├── scripts/
+│   ├── generate_icons.py                      # Pure-Python supersampled PNG/ICO generator
+│   ├── launch_desktop.bat                     # One-click Windows launcher
+│   └── launch_desktop.ps1
+├── frontend-angular/                          # Angular 22 + Tauri 2 desktop workbench
+│   ├── src/app/
+│   │   ├── components/                        # Accessible ? toggletip & monochrome SVG icons
+│   │   ├── services/studio-api.service.ts
+│   │   ├── models.ts
+│   │   └── app.component.{ts,html,css}
+│   └── src-tauri/                             # Tauri 2 Rust shell, capabilities & multi-size icons
+├── services/
+│   ├── agent-swarm/
+│   ├── core-gateway/
+│   ├── ingestion-scraper/
+│   ├── manuscript-editor/
+│   ├── model-trainer/
+│   ├── rag-lore-engine/
+│   ├── shared-core/
+│   └── translation-pipeline/
+└── tests/
+    └── test_omniscribe_core.py                # 12 unit & integration tests
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for service contracts and storage failover details.
+</details>
 
 ---
 
-## Verification & CI/CD
+## API Reference
 
-- **CI Pipeline (`.github/workflows/ci.yml`):** Runs `ruff check`, `pytest`, and Angular production builds on every push and pull request.
-- **Release Pipeline (`.github/workflows/release.yml`):** Builds native **Windows (`.exe`/`.msi`)**, **Linux (`.AppImage`/`.deb`)**, and **macOS (`.dmg`)** Tauri bundles and publishes them automatically on `v*` tags.
+| Category | Method & Path | Description |
+| --- | --- | --- |
+| **Health & Settings** | `GET /api/health` | Storage status, active Ollama URL, targeted model slots, app version. |
+| | `POST /api/settings/storage-mode` | Switch between `local` (SQLite Lite) and `docker`. |
+| | `GET` / `POST /api/settings/runtime` | Read or persist LAN host, RAM tier, model slots, Firecrawl URL, defaults. |
+| **Models & LAN** | `GET /api/models/catalog` | Targeted censored/uncensored/translation/embedding model catalog. |
+| | `POST /api/models/probe` | Probe local or remote Wi-Fi Ollama host, latency, and installed models. |
+| | `POST /api/models/pull` | Pull any Ollama tag on the configured host with live telemetry. |
+| **Ingestion & RAG** | `POST /api/ingest/crawl-dag` | Run dynamic profile-to-TOC crawl DAG with deduplication & tagging. |
+| | `GET /api/ingest/jobs` | List crawl jobs, node states, duplicate counts, and failure reasons. |
+| | `GET /api/ingest/library` | List ingested novels, chapter counts, genres, and metadata tags. |
+| | `POST /api/ingest/directory` | Ingest `.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt` files or folders. |
+| | `POST /api/ingest/paste` | Ingest rough copy-pasted text batches with deduplication & tagging. |
+| | `POST /api/rag/query` | Query optional metadata-tagged RAG chunks (local SQLite fallback). |
+| **Workspace** | `POST /api/workspace/list` | List `.md` / `.txt` chapters in a Zettlr/Obsidian/plain folder. |
+| | `POST /api/workspace/read` | Read chapter content, YAML frontmatter, and backup history. |
+| | `POST /api/workspace/write` | Create timestamped backup, then atomically save chapter. |
+| | `POST /api/workspace/undo` | Restore latest or selected backup copy. |
+| | `POST /api/workspace/plot-till-now` | Build low-RAM sequential rolling summary across chapters. |
+| **Editor & Council** | `POST /api/editor/process-chapter` | Parallel paragraph polish with anti-cliche filter & versioning. |
+| | `POST /api/editor/undo-paragraph` | Restore a paragraph to a previous version. |
+| | `GET /api/agents` | List all 6 specialist agents, models, traits, and affinities. |
+| | `POST /api/chat/send` | Dispatch non-blocking parallel agent tasks (supports optional RAG). |
+| | `POST /api/rl/implicit-feedback` | Update Trait DNA from author edit-distance diffs. |
+| **Plot DAG & Lore** | `POST /api/plot/dag/create` | Plan/run long-form multi-chapter Plotline DAG (`ask`/`default`/`turbo`). |
+| | `POST /api/plot/dag/execute` | Continue/approve a planned or paused DAG. |
+| | `POST /api/plot/dag/select-option` | Choose a branching development option. |
+| | `POST /api/lore/character` | Upsert character profile in graph store. |
+| | `POST /api/lore/audit-and-predict` | Audit continuity and forecast multi-chapter branches. |
+| **Streaming** | `WS /ws/stream` | Live chat, crawl DAG, plot DAG, pull, and telemetry stream. |
 
-Run checks locally:
+---
+
+## Verification, Testing, and CI/CD
+
+Run all checks locally:
 ```bash
 uv run ruff check services tests src
 uv run pytest -v
 cd frontend-angular && npm run build
 ```
+- **CI (`.github/workflows/ci.yml`):** Runs `ruff check`, `pytest`, and Angular production builds on every push and pull request.
+- **Release (`.github/workflows/release.yml`):** Compiles Tauri 2 native installers for Windows (`.exe`/`.msi`), Linux (`.AppImage`/`.deb`), and macOS (`.dmg`) and publishes them automatically to GitHub Releases on `v*` tags.
 
 ---
 
 ## Security Note
 
-Never commit `.env`, API keys, SSH passwords, or HuggingFace tokens (`HF_TOKEN`) to source control. Use environment variables or the local UI settings panel (`data/settings.json`, excluded by `.gitignore`).
+Never commit `.env`, API keys, SSH passwords, or HuggingFace tokens (`HF_TOKEN`) to source control. Local runtime preferences (`data/settings.json`), SQLite databases, and automatic chapter backups (`.omniscribe_backups/`) are excluded in `.gitignore`.
 
 ## License
 

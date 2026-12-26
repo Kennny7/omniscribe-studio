@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 560" width="1180" height="560" role="img" aria-label="OmniScribe Studio System Architecture Diagram">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d111a" />
+      <stop offset="100%" stop-color="#131926" />
+    </linearGradient>
+    <linearGradient id="nodeCard" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e2536" />
+      <stop offset="100%" stop-color="#161c2a" />
+    </linearGradient>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arrGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#f59e0b" />
+    </marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#22c55e" />
+    </marker>
+    <marker id="arrMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <rect width="1180" height="560" rx="16" fill="url(#archBg)" stroke="#263044" stroke-width="1.5" />
+
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="42" y="42" fill="#f1f5f9" font-size="20" font-weight="700">OmniScribe Studio — System Architecture (v0.1.0)</text>
+    <text x="42" y="64" fill="#94a3b8" font-size="12.5">Modular uv microservices workspace with zero-Docker SQLite Lite failover and optional remote LAN Ollama hosting.</text>
+
+    <!-- Row 1: Client -> Gateway -->
+    <g transform="translate(80, 92)">
+      <rect width="360" height="68" rx="10" fill="url(#nodeCard)" stroke="#38bdf8" stroke-width="1.5" />
+      <text x="180" y="29" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="600">Angular 22 + Tauri 2 Desktop Workbench</text>
+      <text x="180" y="49" text-anchor="middle" fill="#94a3b8" font-size="11.5">VS Code-style UI · Light/Grey/Dark · Help (?) · Guide</text>
+    </g>
+
+    <line x1="444" y1="126" x2="624" y2="126" stroke="#38bdf8" stroke-width="2" marker-start="url(#arrCyan)" marker-end="url(#arrCyan)" />
+    <rect x="478" y="102" width="112" height="20" rx="5" fill="#131926" />
+    <text x="534" y="116" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="600">REST + WebSocket</text>
+
+    <g transform="translate(632, 92)">
+      <rect width="468" height="68" rx="10" fill="url(#nodeCard)" stroke="#f59e0b" stroke-width="1.5" />
+      <text x="234" y="29" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="600">core-gateway (FastAPI :8000)</text>
+      <text x="234" y="49" text-anchor="middle" fill="#94a3b8" font-size="11.5">REST Routers · /ws/stream Multiplexer · LAN Model Probe &amp; Pull</text>
+    </g>
+
+    <!-- Connector from Gateway to Microservices Container -->
+    <line x1="866" y1="162" x2="866" y2="196" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrGold)" />
+    <line x1="590" y1="180" x2="866" y2="180" stroke="#f59e0b" stroke-width="1.5" opacity="0.7" />
+    <line x1="590" y1="180" x2="590" y2="196" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrGold)" />
+
+    <!-- Row 2: Microservices Frame -->
+    <rect x="42" y="200" width="1096" height="196" rx="12" fill="rgba(30,37,54,0.45)" stroke="#334155" stroke-width="1.2" stroke-dasharray="6 4" />
+    <text x="60" y="222" fill="#cbd5e1" font-size="11.5" font-weight="700" letter-spacing="0.8">MODULAR PYTHON WORKSPACE (services/* — managed by Astral uv)</text>
+
+    <!-- Row 2a -->
+    <g transform="translate(60, 238)">
+      <rect width="340" height="64" rx="8" fill="url(#nodeCard)" stroke="#38bdf8" stroke-width="1.2" />
+      <text x="16" y="26" fill="#f8fafc" font-size="13" font-weight="600">ingestion-scraper</text>
+      <text x="16" y="46" fill="#94a3b8" font-size="11">Dynamic DAG Crawler · Dedup · Tags · EPUB/PDF/DOCX/Paste</text>
+    </g>
+    <g transform="translate(420, 238)">
+      <rect width="340" height="64" rx="8" fill="url(#nodeCard)" stroke="#38bdf8" stroke-width="1.2" />
+      <text x="16" y="26" fill="#f8fafc" font-size="13" font-weight="600">translation-pipeline</text>
+      <text x="16" y="46" fill="#94a3b8" font-size="11">TranslateGemma · HY-MT1.5 · Abliterated · Glossaries</text>
+    </g>
+    <g transform="translate(780, 238)">
+      <rect width="340" height="64" rx="8" fill="url(#nodeCard)" stroke="#f59e0b" stroke-width="1.2" />
+      <text x="16" y="26" fill="#f8fafc" font-size="13" font-weight="600">manuscript-editor</text>
+      <text x="16" y="46" fill="#94a3b8" font-size="11">Zettlr/MD Backups · Undo · Plot-Till-Now · Anti-Cliche</text>
+    </g>
+
+    <!-- Row 2b -->
+    <g transform="translate(60, 316)">
+      <rect width="340" height="64" rx="8" fill="url(#nodeCard)" stroke="#f59e0b" stroke-width="1.2" />
+      <text x="16" y="26" fill="#f8fafc" font-size="13" font-weight="600">agent-swarm</text>
+      <text x="16" y="46" fill="#94a3b8" font-size="11">6-Agent Council · 15-Dim RL Trait DNA · Plotline DAG</text>
+    </g>
+    <g transform="translate(420, 316)">
+      <rect width="340" height="64" rx="8" fill="url(#nodeCard)" stroke="#22c55e" stroke-width="1.2" />
+      <text x="16" y="26" fill="#f8fafc" font-size="13" font-weight="600">rag-lore-engine</text>
+      <text x="16" y="46" fill="#94a3b8" font-size="11">Optional Metadata-Tagged RAG · Continuity Auditor</text>
+    </g>
+    <g transform="translate(780, 316)">
+      <rect width="340" height="64" rx="8" fill="url(#nodeCard)" stroke="#818cf8" stroke-width="1.2" />
+      <text x="16" y="26" fill="#f8fafc" font-size="13" font-weight="600">model-trainer &amp; shared-core</text>
+      <text x="16" y="46" fill="#94a3b8" font-size="11">Unsloth QLoRA Exporter · Model Registry · DB Failover</text>
+    </g>
+
+    <!-- Arrows down to Row 3 -->
+    <line x1="220" y1="398" x2="220" y2="442" stroke="#22c55e" stroke-width="2" marker-end="url(#arrGreen)" />
+    <line x1="590" y1="398" x2="590" y2="442" stroke="#64748b" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arrMuted)" />
+    <line x1="960" y1="398" x2="960" y2="442" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrGold)" />
+
+    <text x="230" y="426" fill="#4ade80" font-size="10.5" font-weight="600">Default</text>
+    <text x="600" y="426" fill="#94a3b8" font-size="10.5">Optional</text>
+    <text x="970" y="426" fill="#fbbf24" font-size="10.5" font-weight="600">Inference &amp; Embed</text>
+
+    <!-- Row 3: Persistence & Hosting -->
+    <g transform="translate(42, 446)">
+      <rect width="356" height="86" rx="10" fill="url(#nodeCard)" stroke="#22c55e" stroke-width="1.5" />
+      <text x="178" y="28" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="700">Local Lite Mode (Zero-Docker Default)</text>
+      <text x="178" y="49" text-anchor="middle" fill="#e2e8f0" font-size="11.5">SQLite (traits.db, chapters, crawl jobs, plot DAGs)</text>
+      <text x="178" y="68" text-anchor="middle" fill="#94a3b8" font-size="11">Local Cosine Vector Store · In-Memory Event Bus</text>
+    </g>
+
+    <g transform="translate(414, 446)">
+      <rect width="352" height="86" rx="10" fill="url(#nodeCard)" stroke="#64748b" stroke-width="1.2" stroke-dasharray="5 4" />
+      <text x="176" y="28" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="700">Optional Docker Enterprise Stack</text>
+      <text x="176" y="49" text-anchor="middle" fill="#94a3b8" font-size="11.5">PostgreSQL 16 · Neo4j 5 · Qdrant · Redis 7.4</text>
+      <text x="176" y="68" text-anchor="middle" fill="#94a3b8" font-size="11">Optional FlareSolverr / Configured Firecrawl API</text>
+    </g>
+
+    <g transform="translate(782, 446)">
+      <rect width="356" height="86" rx="10" fill="url(#nodeCard)" stroke="#f59e0b" stroke-width="1.5" />
+      <text x="178" y="28" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700">Local or Same-Wi-Fi LAN Ollama Host</text>
+      <text x="178" y="49" text-anchor="middle" fill="#e2e8f0" font-size="11.5">Wayfarer 12B · Rocinante 12B · Stheno 8B</text>
+      <text x="178" y="68" text-anchor="middle" fill="#94a3b8" font-size="11">TranslateGemma · HY-MT1.5 · BGE-M3 · Nomic</text>
+    </g>
+  </g>
+</svg>
