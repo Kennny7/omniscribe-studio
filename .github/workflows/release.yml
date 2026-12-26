@@ -66,14 +66,17 @@ jobs:
 
             ### Highlights
             - One-click desktop installers (`.exe` / `.msi` for Windows, `.AppImage`/`.deb` for Linux, `.dmg` for macOS)
-            - Zero-Docker SQLite Lite mode with optional Docker enterprise backend
-            - Same-Wi-Fi remote Ollama host manager with targeted 8 GB and 16-32 GB censored/uncensored model presets
+            - Built-in Ollama status check, official auto-installer button, and standalone-first setup (custom API endpoints supported via `.env`)
+            - 16-model tagged installable catalog (`Wayfarer 12B`, `Rocinante 12B`, `Dolphin Mistral-Nemo 12B`, `Violet Twilight v0.2`, `Mag-Mell R1 12B`, `Stheno v3.2 8B`, `Command-R 35B`, `Dao-9B`, `HY-MT1.5`, `TranslateGemma`, `Sakura-GalTransl v3.7`, `Nomic Embed`, `BGE-M3`) plus custom model support and batch Pull Selected
+            - Automatic model selection based on novel genre, source language, metadata tags, and censored/uncensored mode (with inline `?` help toggletip)
+            - Zero-Docker SQLite Lite mode with optional Docker enterprise backend (PostgreSQL, Neo4j, Qdrant, Redis)
             - Dynamic DAG web crawler with deduplication, metadata tagging, bounded retries, and clean failure reporting
             - Multi-format file ingest (`.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`) and raw copy-paste batch ingestion
             - Optional RAG reference usage (never verbatim copying) and Ask / Default / Turbo automation modes
             - Long-form Plotline DAG Designer (10-500 chapter horizons, filler ratio, branching options)
             - Zettlr / Obsidian / Markdown folder integration with automatic timestamped backups and one-click undo
-            - Inline `?` help toggletips and built-in Studio Guide with Light, Grey, Dark, and System themes
+            - 6-agent council with 15-dimension RL Trait DNA, anti-cliche scrubber, and Unsloth QLoRA dataset export
+            - Built-in Studio Guide with Light, Grey, Dark, and System themes
           releaseDraft: false
           prerelease: false
           args: --target ${{ matrix.target }}

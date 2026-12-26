@@ -1,6 +1,6 @@
 [package]
 name = "omniscribe-studio"
-version = "0.1.0"
+version = "0.2.0"
 description = "OmniScribe Studio (DaoForge) - Multi-Agent Literary Engine & World-Building Desktop Suite"
 authors = ["OmniScribe Contributors"]
 edition = "2021"

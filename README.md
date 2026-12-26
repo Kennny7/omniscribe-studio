@@ -4,7 +4,7 @@
 
   <br />
 
-  [![Release v0.1.0](https://img.shields.io/badge/Release-v0.1.0-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.1.0)
+  [![Release v0.2.0](https://img.shields.io/badge/Release-v0.2.0-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.2.0)
   [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
   [![uv Workspace](https://img.shields.io/badge/uv-Workspace-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](https://docs.astral.sh/uv/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -142,7 +142,7 @@ flowchart TD
 ## One-Click Desktop Start
 
 ### Option A: Packaged Desktop Installer (Recommended for Non-Technical Users)
-1. Download the `v0.1.0` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.1.0):
+1. Download the `v0.2.0` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.2.0):
    - **Windows:** `.exe` (NSIS) or `.msi`
    - **Linux:** `.AppImage` or `.deb`
    - **macOS:** `.dmg`
@@ -347,7 +347,7 @@ omniscribe-studio/
 │   └── release.yml                            # Multi-OS Tauri desktop release (.exe/.msi/.AppImage/.dmg)
 ├── .env.example                               # Clean configuration template (no secrets)
 ├── docker-compose.yml                         # Optional Postgres, Neo4j, Qdrant, Redis, FlareSolverr
-├── pyproject.toml                             # Root uv workspace (v0.1.0)
+├── pyproject.toml                             # Root uv workspace (v0.2.0)
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── CONTRIBUTING.md
