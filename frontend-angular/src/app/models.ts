@@ -3,11 +3,13 @@ export type ActivityView = 'home' | 'explorer' | 'ingest' | 'plot' | 'council' |
 export type StyleMode = 'none' | 'inspired' | 'structural_mimic';
 export type AutomationMode = 'ask' | 'default' | 'turbo';
 export type RamTier = '8gb' | '16_32gb';
+export type LlmServerType = 'auto' | 'ollama' | 'vllm' | 'lm_studio' | 'llama_cpp' | 'openai_compatible';
 
 export interface EnvironmentReport {
   os: string;
   app_version: string;
   ollama_installed: boolean;
+  ollama_running: boolean;
   ollama_version: string;
   docker_installed: boolean;
   docker_running: boolean;
@@ -15,12 +17,15 @@ export interface EnvironmentReport {
   backend_online: boolean;
   curl_available: boolean;
   detected_compose_dir: string;
+  default_compose_dir: string;
 }
 
 export interface NativeActionResult {
   ok: boolean;
   message: string;
   output: string;
+  active_ports?: Record<string, number>;
+  compose_dir?: string;
 }
 
 export interface NativeLlmProbeResult {

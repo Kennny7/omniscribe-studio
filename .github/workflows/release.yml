@@ -68,10 +68,12 @@ jobs:
             Local-first, VS Code-style multi-agent desktop IDE for novel writing, dynamic ingestion, targeted translation, and long-form plotline engineering.
 
             ### Highlights
+            - Full-width responsive VS Code/Antigravity-style layout (no awkward side gaps when maximized), clean titlebar + wrapping context bar (no horizontal scrollbars), and removed redundant enlarged inner logo
+            - Viewport-clamped `?` help toggletips that automatically flip below header controls so hints never clip
+            - Embedded default `docker-compose.yml` bundled directly inside the desktop app (no repo path needed for `.exe` users), obsolete `version` removed, **dynamic free-port remapping** (5432, 7474, 7687, 6333, 6334, 6379, 8191), and **Docker Desktop auto-launch** when closed
+            - LLM hosting server selector (**Auto-Detect**, **Ollama**, **vLLM**, **LM Studio**, **llama.cpp**, **OpenAI-Compatible**) with clear URL format hints, clean Ollama stopped/running status + **Start Local Ollama** button, and live model missing/conflict diagnostics
             - Cryptographic **GitHub Build Provenance Attestations** (Sigstore) + per-platform `SHA256SUMS-*.txt` checksums to verify authentic builds
-            - Added installer publisher and copyright metadata (`OmniScribe Studio`)
-            - Instant-opening desktop workbench with frame-1 **Home & Setup** launchpad (test any LLM server IP/API, start/stop optional Docker Compose services, launch the local FastAPI gateway, browse folders natively, and install Ollama)
-            - Resizable `1200x760` centered window (`min 720x500`) with responsive layouts and fixed CSP / icon sizing
+            - Instant-opening desktop workbench with frame-1 **Home & Setup** launchpad in a resizable `1200x760` window (`min 720x500`)
             - One-click desktop installers (`.exe` / `.msi` for Windows, `.AppImage`/`.deb` for Linux, `.dmg` for macOS)
             - 16-model tagged installable catalog (`Wayfarer 12B`, `Rocinante 12B`, `Dolphin Mistral-Nemo 12B`, `Violet Twilight v0.2`, `Mag-Mell R1 12B`, `Stheno v3.2 8B`, `Command-R 35B`, `Dao-9B`, `HY-MT1.5`, `TranslateGemma`, `Sakura-GalTransl v3.7`, `Nomic Embed`, `BGE-M3`) plus custom model support and batch Pull Selected
             - Automatic model selection based on novel genre, source language, metadata tags, and censored/uncensored mode (with inline `?` help toggletip)

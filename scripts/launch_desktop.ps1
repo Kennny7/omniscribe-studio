@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path "$PSScriptRoot\.."
 Set-Location $RepoRoot
 
-Write-Host "Starting OmniScribe Studio (DaoForge v0.3.1)..." -ForegroundColor Cyan
+Write-Host "Starting OmniScribe Studio (DaoForge v0.3.2)..." -ForegroundColor Cyan
 
 if (-not (Test-Path ".env") -and (Test-Path ".env.example")) {
     Copy-Item ".env.example" ".env"

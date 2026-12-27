@@ -12,6 +12,7 @@ import type {
   CrawlJob,
   EnvironmentReport,
   LibraryNovel,
+  LlmServerType,
   ModelRecommendation,
   OllamaCliStatus,
   OllamaProbeResult,
@@ -44,15 +45,19 @@ export class AppComponent implements OnInit, OnDestroy {
   private backendPollTimers: Array<ReturnType<typeof setTimeout>> = [];
 
   // Runtime & Theme (instant render — zero blocking splash screen)
-  readonly appVersion = '0.3.1';
+  readonly appVersion = '0.3.2';
   readonly isDesktopApp = signal(false);
   readonly isCheckingEnv = signal(false);
   readonly envReport = signal<EnvironmentReport | null>(null);
   readonly projectDir = signal('');
+  readonly showCustomCompose = signal(false);
+  readonly activeDockerPorts = signal<Record<string, number>>({});
   readonly gatewayUrl = signal('http://127.0.0.1:8000');
+  readonly llmServerType = signal<LlmServerType>('auto');
   readonly lastProbeProvider = signal('');
   readonly isRunningDockerAction = signal(false);
   readonly isStartingBackend = signal(false);
+  readonly isStartingOllama = signal(false);
   readonly serviceActionMessage = signal<{ kind: 'ok' | 'err' | 'info'; text: string; output?: string } | null>(null);
 
   readonly activeTheme = signal<StudioTheme>('theme-dark');
@@ -281,10 +286,118 @@ export class AppComponent implements OnInit, OnDestroy {
 
   readonly ollamaStatusLabel = computed(() => {
     const cli = this.ollamaCli();
-    if (cli) return cli.cli_installed ? (cli.version || 'Installed') : 'Missing';
     const env = this.envReport();
-    if (env) return env.ollama_installed ? (env.ollama_version || 'Installed') : 'Missing';
+    if (env) {
+      if (!env.ollama_installed) return 'Missing';
+      const ver = env.ollama_version ? ` (${env.ollama_version})` : '';
+      return env.ollama_running ? `Running${ver}` : `Stopped${ver}`;
+    }
+    if (cli) {
+      if (!cli.cli_installed) return 'Missing';
+      return cli.version ? `Installed (${cli.version})` : 'Installed';
+    }
     return this.isDesktopApp() ? 'Checking' : 'Unknown';
+  });
+
+  readonly ollamaNeedsStart = computed(() => {
+    const env = this.envReport();
+    return Boolean(env?.ollama_installed && !env.ollama_running);
+  });
+
+  readonly llmServerMeta = computed(() => {
+    switch (this.llmServerType()) {
+      case 'ollama':
+        return {
+          label: 'Ollama',
+          placeholder: 'http://localhost:11434',
+          example: 'http://your-server-host:11434 (omit /v1)',
+          hint: 'Ollama uses port 11434 without /v1 (e.g. http://localhost:11434 or http://your-server-host:11434). OmniScribe handles /api/tags automatically.',
+        };
+      case 'vllm':
+        return {
+          label: 'vLLM',
+          placeholder: 'http://localhost:8000/v1',
+          example: 'http://your-server-host:8000/v1',
+          hint: 'vLLM serves an OpenAI-compatible API under /v1 (e.g. http://localhost:8000/v1 or http://your-server-host:8000/v1).',
+        };
+      case 'lm_studio':
+        return {
+          label: 'LM Studio',
+          placeholder: 'http://localhost:1234/v1',
+          example: 'http://localhost:1234/v1',
+          hint: 'LM Studio exposes OpenAI-compatible endpoints on port 1234 with /v1.',
+        };
+      case 'llama_cpp':
+        return {
+          label: 'llama.cpp Server',
+          placeholder: 'http://localhost:8080/v1',
+          example: 'http://your-server-host:8080/v1',
+          hint: 'llama.cpp server (llama-server) listens on port 8080 by default with /v1.',
+        };
+      case 'openai_compatible':
+        return {
+          label: 'OpenAI-Compatible API',
+          placeholder: 'https://api.example.com/v1',
+          example: 'https://api.example.com/v1',
+          hint: 'Set your endpoint ending in /v1. Put private API keys in .env as LLM_API_KEY (never share keys in chat).',
+        };
+      default:
+        return {
+          label: 'Auto-Detect',
+          placeholder: 'http://localhost:11434',
+          example: 'Ollama: :11434 | vLLM: :8000/v1 | LM Studio: :1234/v1',
+          hint: 'Paste either form — with or without /v1. Auto-Detect checks Ollama (/api/tags) first, then OpenAI-compatible (/v1/models) for vLLM, LM Studio, or llama.cpp.',
+        };
+    }
+  });
+
+  readonly activeDockerPortList = computed(() =>
+    Object.entries(this.activeDockerPorts()).map(([service, port]) => ({ service, port }))
+  );
+
+  readonly modelConflictWarnings = computed(() => {
+    const probe = this.ollamaProbe();
+    const warnings: string[] = [];
+    const rs = this.runtimeSettings();
+
+    if (rs.prose_model && rs.prose_model === rs.uncensored_model) {
+      warnings.push(
+        `Default prose and uncensored slots both use "${rs.prose_model}". Choose a separate uncensored model if you want distinct SFW vs mature routing.`
+      );
+    }
+
+    if (!probe?.reachable) return warnings;
+
+    const installed = probe.models.map((m) => m.name.toLowerCase());
+    const matchesInstalled = (slotModel: string): boolean => {
+      const target = slotModel.trim().toLowerCase();
+      if (!target) return true;
+      const base = target.split(':')[0];
+      return installed.some((name) => name === target || name.startsWith(target + ':') || name.split(':')[0] === base);
+    };
+
+    const slots: Array<{ label: string; model: string }> = [
+      { label: 'Prose', model: rs.prose_model },
+      { label: 'Uncensored', model: rs.uncensored_model },
+      { label: 'Translation', model: rs.translation_model },
+      { label: 'Embedding', model: rs.embedding_model },
+    ];
+    const missing = slots.filter((s) => !matchesInstalled(s.model));
+    if (installed.length === 0) {
+      warnings.push('Connected server reported 0 installed models. Pull at least one writing model in Models & Connections.');
+    } else if (missing.length > 0) {
+      warnings.push(
+        `Not found on connected host: ${missing.map((m) => `${m.label} (${m.model})`).join(', ')}.`
+      );
+    }
+
+    const provider = this.lastProbeProvider();
+    if (provider && provider !== 'ollama' && rs.prose_model.includes(':q4_')) {
+      warnings.push(
+        `Connected to ${provider}, which expects its own loaded model ID instead of Ollama GGUF tags (such as ${rs.prose_model}).`
+      );
+    }
+    return warnings;
   });
 
   readonly showSidebar = computed(() => this.isSidebarOpen() && this.activeView() !== 'home');
@@ -312,6 +425,13 @@ export class AppComponent implements OnInit, OnDestroy {
       const savedLlm = localStorage.getItem('omniscribe-llm-url');
       if (savedLlm) {
         this.runtimeSettings.update((curr) => ({ ...curr, ollama_base_url: savedLlm }));
+      }
+      const savedServerType = localStorage.getItem('omniscribe-llm-server-type') as LlmServerType | null;
+      if (
+        savedServerType &&
+        ['auto', 'ollama', 'vllm', 'lm_studio', 'llama_cpp', 'openai_compatible'].includes(savedServerType)
+      ) {
+        this.llmServerType.set(savedServerType);
       }
       const savedProjectDir = localStorage.getItem('omniscribe-project-dir');
       if (savedProjectDir) {
@@ -457,6 +577,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.serviceActionMessage.set({ kind: 'info', text: 'Starting Docker Compose services...' });
     try {
       const res = await this.tauri.startDockerServices(this.projectDir());
+      if (res.active_ports && Object.keys(res.active_ports).length > 0) {
+        this.activeDockerPorts.set(res.active_ports);
+      }
       this.serviceActionMessage.set({
         kind: res.ok ? 'ok' : 'err',
         text: res.message,
@@ -796,12 +919,31 @@ export class AppComponent implements OnInit, OnDestroy {
     this.notify('info', `Applied ${tier === '8gb' ? '8 GB Ultra-Lite' : '16-32 GB Balanced'} targeted model preset.`);
   }
 
+  setLlmServerType(type: LlmServerType): void {
+    this.llmServerType.set(type);
+    this.saveLocalPref('omniscribe-llm-server-type', type);
+  }
+
+  async startOllama(): Promise<void> {
+    this.isStartingOllama.set(true);
+    try {
+      const res = await this.tauri.startOllamaServer();
+      this.serviceActionMessage.set({ kind: res.ok ? 'ok' : 'err', text: res.message });
+      this.notify(res.ok ? 'ok' : 'err', res.message);
+      await this.refreshEnvironment();
+    } catch (e) {
+      this.notify('err', `Could not start Ollama: ${e}`);
+    } finally {
+      this.isStartingOllama.set(false);
+    }
+  }
+
   async probeOllama(): Promise<void> {
-    const url = this.runtimeSettings().ollama_base_url.trim() || 'http://localhost:11434';
+    const url = this.runtimeSettings().ollama_base_url.trim() || this.llmServerMeta().placeholder;
     this.saveLocalPref('omniscribe-llm-url', url);
     this.isProbingOllama.set(true);
     try {
-      if (this.backendOnline()) {
+      if (this.backendOnline() && this.llmServerType() === 'ollama') {
         const res = await this.api.probeOllama(url);
         this.ollamaProbe.set(res);
         this.lastProbeProvider.set('ollama');
@@ -810,8 +952,8 @@ export class AppComponent implements OnInit, OnDestroy {
         } else {
           this.notify('err', `Host unreachable: ${res.error}`);
         }
-      } else {
-        const nativeRes = await this.tauri.probeLlmEndpoint(url);
+      } else if (this.tauri.isTauri) {
+        const nativeRes = await this.tauri.probeLlmEndpoint(url, this.llmServerType());
         this.lastProbeProvider.set(nativeRes.provider);
         this.ollamaProbe.set({
           reachable: nativeRes.reachable,
@@ -828,8 +970,19 @@ export class AppComponent implements OnInit, OnDestroy {
             `Connected to ${nativeRes.url} via ${nativeRes.provider} (${nativeRes.latency_ms} ms, ${nativeRes.models.length} models).`
           );
         } else {
-          this.notify('err', `Host unreachable: ${nativeRes.error || 'Check URL/IP and confirm the server is running.'}`);
+          this.notify('err', `Host unreachable: ${nativeRes.error || 'Check server type, URL/host, and firewall.'}`);
         }
+      } else if (this.backendOnline()) {
+        const res = await this.api.probeOllama(url);
+        this.ollamaProbe.set(res);
+        this.lastProbeProvider.set('ollama');
+        if (res.reachable) {
+          this.notify('ok', `Connected to ${res.url} (${res.latency_ms} ms, ${res.models.length} models).`);
+        } else {
+          this.notify('err', `Host unreachable: ${res.error}`);
+        }
+      } else {
+        this.notify('info', 'Start the Backend Gateway or run the desktop app to probe LLM servers directly.');
       }
     } catch (e) {
       this.notify('err', `Probe failed: ${e}`);

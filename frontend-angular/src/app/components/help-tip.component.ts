@@ -1,17 +1,30 @@
-import { Component, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 let nextTipId = 0;
 
 /**
- * Accessible "?" circle toggletip button explaining any option clearly.
- * Follows modern-web-guidance toggletip rules: hover/focus preview, click opens
- * non-closing popover, Escape or outside click dismisses, never steals focus.
+ * Accessible "?" circle toggletip using viewport-clamped fixed positioning.
+ * Flips below the trigger when near the top of the screen (e.g. header bars)
+ * and clamps horizontally so hints are never clipped by overflow containers or edges.
  */
 @Component({
   selector: 'app-help-tip',
   template: `
-    <span class="tip-wrap" (mouseenter)="showHover()" (mouseleave)="hideHover()" (keydown.escape)="close()">
+    <span
+      class="tip-wrap"
+      (mouseenter)="showHover()"
+      (mouseleave)="hideHover()"
+      (keydown.escape)="close()"
+    >
       <button
+        #triggerBtn
         type="button"
         class="tip-trigger"
         [attr.aria-label]="'Help: ' + label()"
@@ -28,8 +41,12 @@ let nextTipId = 0;
           [id]="tipId"
           class="tip-bubble"
           role="tooltip"
+          [style.top.px]="bubbleTop()"
+          [style.left.px]="bubbleLeft()"
+          [style.width.px]="bubbleWidth"
           (mouseenter)="keepOpen()"
           (mouseleave)="hideHover()"
+          (click)="$event.stopPropagation()"
         >
           <strong class="tip-title">{{ label() }}</strong>
           <p class="tip-body">{{ text() }}</p>
@@ -43,7 +60,8 @@ let nextTipId = 0;
       display: inline-flex;
       align-items: center;
       vertical-align: middle;
-      margin-left: 0.32rem;
+      margin-left: 0.28rem;
+      flex-shrink: 0;
     }
     .tip-trigger {
       width: 16px;
@@ -63,32 +81,31 @@ let nextTipId = 0;
       transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
     }
     .tip-trigger:hover,
-    .tip-trigger:focus-visible {
+    .tip-trigger:focus-visible,
+    .tip-trigger[aria-expanded='true'] {
       color: var(--accent);
       border-color: var(--accent);
       background: var(--accent-soft);
       outline: none;
     }
     .tip-bubble {
-      position: absolute;
-      bottom: calc(100% + 8px);
-      left: 50%;
-      transform: translateX(-50%);
-      width: 280px;
-      max-width: min(320px, 80vw);
-      padding: 0.65rem 0.8rem;
+      position: fixed;
+      max-width: calc(100vw - 24px);
+      padding: 0.65rem 0.82rem;
       border-radius: 8px;
       border: 1px solid var(--border-strong);
       background: var(--surface-elevated);
       color: var(--text-main);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-      z-index: 500;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+      z-index: 9999;
       font-size: 12px;
-      line-height: 1.45;
+      line-height: 1.48;
       font-weight: 400;
       text-transform: none;
       letter-spacing: normal;
       white-space: normal;
+      text-align: left;
+      pointer-events: auto;
     }
     .tip-title {
       display: block;
@@ -106,20 +123,52 @@ let nextTipId = 0;
 export class HelpTipComponent {
   readonly label = input.required<string>();
   readonly text = input.required<string>();
+  readonly triggerBtn = viewChild<ElementRef<HTMLButtonElement>>('triggerBtn');
   readonly tipId = `help-tip-${++nextTipId}`;
 
+  readonly bubbleWidth = 290;
   readonly isOpen = signal(false);
+  readonly bubbleTop = signal(48);
+  readonly bubbleLeft = signal(16);
+
   private pinned = false;
   private hideTimer?: ReturnType<typeof setTimeout>;
+
+  private positionBubble(): void {
+    const el = this.triggerBtn()?.nativeElement;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const margin = 12;
+    const gap = 8;
+    const width = Math.min(this.bubbleWidth, window.innerWidth - margin * 2);
+    const estHeight = 132;
+
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+
+    // Flip below trigger whenever there isn't enough room above (e.g. header bar).
+    const preferBelow = rect.top < estHeight + margin + 12;
+    let top = preferBelow ? rect.bottom + gap : rect.top - estHeight - gap;
+    top = Math.max(margin, Math.min(top, window.innerHeight - estHeight - margin));
+
+    this.bubbleLeft.set(Math.round(left));
+    this.bubbleTop.set(Math.round(top));
+  }
 
   toggle(event: MouseEvent): void {
     event.stopPropagation();
     this.pinned = !this.pinned;
-    this.isOpen.set(this.pinned);
+    if (this.pinned) {
+      this.positionBubble();
+      this.isOpen.set(true);
+    } else {
+      this.isOpen.set(false);
+    }
   }
 
   showHover(): void {
     if (this.hideTimer) clearTimeout(this.hideTimer);
+    this.positionBubble();
     this.isOpen.set(true);
   }
 
@@ -135,5 +184,21 @@ export class HelpTipComponent {
   close(): void {
     this.pinned = false;
     this.isOpen.set(false);
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (!this.isOpen()) return;
+    const el = this.triggerBtn()?.nativeElement;
+    if (el && el.contains(event.target as Node)) return;
+    this.close();
+  }
+
+  @HostListener('window:resize')
+  @HostListener('window:scroll')
+  onViewportChange(): void {
+    if (this.isOpen()) {
+      this.positionBubble();
+    }
   }
 }

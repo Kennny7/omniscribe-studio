@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import type {
   EnvironmentReport,
+  LlmServerType,
   NativeActionResult,
   NativeLlmProbeResult,
 } from '../models';
@@ -45,7 +46,10 @@ export class TauriBridgeService {
     });
   }
 
-  async probeLlmEndpoint(baseUrl: string): Promise<NativeLlmProbeResult> {
+  async probeLlmEndpoint(
+    baseUrl: string,
+    serverType: LlmServerType = 'auto'
+  ): Promise<NativeLlmProbeResult> {
     if (!this.isTauri) {
       return {
         reachable: false,
@@ -58,7 +62,19 @@ export class TauriBridgeService {
     }
     return this.invoke<NativeLlmProbeResult>('probe_llm_endpoint', {
       baseUrl: baseUrl.trim(),
+      serverType,
     });
+  }
+
+  async startOllamaServer(): Promise<NativeActionResult> {
+    if (!this.isTauri) {
+      return {
+        ok: false,
+        message: 'Run `ollama serve` in your terminal or use the packaged desktop app.',
+        output: '',
+      };
+    }
+    return this.invoke<NativeActionResult>('start_ollama_server');
   }
 
   async startDockerServices(composeDir?: string): Promise<NativeActionResult> {

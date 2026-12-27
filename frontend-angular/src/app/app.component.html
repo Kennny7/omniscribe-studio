@@ -1,78 +1,11 @@
 <div class="workbench" [class]="resolvedThemeClass()">
 
-  <!-- Top Compact Command Titlebar -->
+  <!-- Top Window Titlebar (Clean VS Code / Antigravity style) -->
   <header class="titlebar">
     <div class="titlebar-brand">
       <img src="app-icon.png" alt="OmniScribe Studio" width="20" height="20" class="titlebar-logo" />
       <span class="titlebar-name">OmniScribe Studio</span>
       <span class="version-chip">v{{ appVersion }}</span>
-    </div>
-
-    <div class="titlebar-center">
-      <label class="inline-control">
-        <span class="sr-only">Project ID</span>
-        <input
-          type="text"
-          class="compact-input project-input"
-          [ngModel]="projectId()"
-          (ngModelChange)="projectId.set($event)"
-          placeholder="project-id"
-        />
-      </label>
-
-      <label class="inline-control">
-        <select
-          class="compact-select"
-          [ngModel]="selectedGenre()"
-          (ngModelChange)="selectedGenre.set($event)"
-          aria-label="Active genre"
-        >
-          @for (g of genres; track g) {
-            <option [value]="g">{{ g.replace('_', ' ') | uppercase }}</option>
-          }
-        </select>
-      </label>
-
-      <button
-        type="button"
-        class="chip-toggle"
-        [class.chip-active]="useRag()"
-        (click)="useRag.set(!useRag())"
-      >
-        RAG {{ useRag() ? 'ON' : 'OFF' }}
-      </button>
-      <app-help-tip
-        label="Optional RAG Reference"
-        text="When ON, the AI checks your ingested reference novels for style rhythm, character descriptions, or scenario inspiration (never copying verbatim). Turn OFF to write 100% from scratch without touching your reference database."
-      />
-
-      <button
-        type="button"
-        class="chip-toggle"
-        [class.chip-warn]="useUncensoredModel()"
-        (click)="useUncensoredModel.set(!useUncensoredModel())"
-      >
-        {{ useUncensoredModel() ? 'Uncensored' : 'Censored' }}
-      </button>
-      <app-help-tip
-        label="Censored vs Uncensored Model"
-        text="Censored routes to your clean narrative model (e.g. Wayfarer 12B). Uncensored routes to your unfiltered fiction/translation model (e.g. Rocinante 12B or Stheno 8B) for dark fantasy, horror, gritty combat, or mature romance."
-      />
-
-      <select
-        class="compact-select"
-        [ngModel]="automationMode()"
-        (ngModelChange)="automationMode.set($event)"
-        aria-label="Automation mode"
-      >
-        <option value="ask">Ask</option>
-        <option value="default">Default</option>
-        <option value="turbo">Turbo (Auto)</option>
-      </select>
-      <app-help-tip
-        label="Automation Mode"
-        text="Ask: plan the DAG first and wait for your approval. Default: run safe steps and pause for major branch choices. Turbo: execute every step automatically end-to-end."
-      />
     </div>
 
     <div class="titlebar-right">
@@ -87,6 +20,89 @@
       </button>
     </div>
   </header>
+
+  <!-- Full-Width Responsive Workspace Context Strip (Zero Horizontal Scrollbar) -->
+  <div class="context-bar" role="toolbar" aria-label="Active novel workspace controls">
+    <div class="context-group">
+      <label class="context-field">
+        <span class="context-label">Project</span>
+        <input
+          type="text"
+          class="compact-input project-input"
+          [ngModel]="projectId()"
+          (ngModelChange)="projectId.set($event)"
+          placeholder="project-id"
+        />
+      </label>
+
+      <label class="context-field">
+        <span class="context-label">Genre</span>
+        <select
+          class="compact-select"
+          [ngModel]="selectedGenre()"
+          (ngModelChange)="selectedGenre.set($event)"
+          aria-label="Active genre"
+        >
+          @for (g of genres; track g) {
+            <option [value]="g">{{ g.replace('_', ' ') | uppercase }}</option>
+          }
+        </select>
+      </label>
+
+      <span class="context-pair">
+        <button
+          type="button"
+          class="chip-toggle"
+          [class.chip-active]="useRag()"
+          (click)="useRag.set(!useRag())"
+        >
+          RAG {{ useRag() ? 'ON' : 'OFF' }}
+        </button>
+        <app-help-tip
+          label="Optional RAG Reference"
+          text="When ON, the AI checks your ingested reference novels for style rhythm, character descriptions, or scenario inspiration (never copying verbatim). Turn OFF to write 100% from scratch without touching your reference database."
+        />
+      </span>
+
+      <span class="context-pair">
+        <button
+          type="button"
+          class="chip-toggle"
+          [class.chip-warn]="useUncensoredModel()"
+          (click)="useUncensoredModel.set(!useUncensoredModel())"
+        >
+          {{ useUncensoredModel() ? 'Uncensored' : 'Censored' }}
+        </button>
+        <app-help-tip
+          label="Censored vs Uncensored Model"
+          text="Censored routes to your clean narrative model (e.g. Wayfarer 12B). Uncensored routes to your unfiltered fiction/translation model (e.g. Rocinante 12B or Stheno 8B) for dark fantasy, horror, gritty combat, or mature romance."
+        />
+      </span>
+
+      <span class="context-pair">
+        <select
+          class="compact-select"
+          [ngModel]="automationMode()"
+          (ngModelChange)="automationMode.set($event)"
+          aria-label="Automation mode"
+        >
+          <option value="ask">Ask</option>
+          <option value="default">Default</option>
+          <option value="turbo">Turbo (Auto)</option>
+        </select>
+        <app-help-tip
+          label="Automation Mode"
+          text="Ask: plan the DAG first and wait for your approval. Default: run safe steps and pause for major branch choices. Turbo: execute every step automatically end-to-end."
+        />
+      </span>
+    </div>
+
+    <div class="context-right">
+      <button type="button" class="model-pill-btn" (click)="goToView('models')" title="Configure active model">
+        <span>{{ activeModelLabel() }}</span>
+      </button>
+    </div>
+  </div>
 
   @if (toastMessage(); as toast) {
     <div
@@ -296,19 +312,16 @@
     <!-- Main Editor Canvas -->
     <main class="editor-canvas">
 
-      <!-- HOME / GET STARTED LAUNCHPAD (Instant Frame-1 Interactive View) -->
+      <!-- HOME / GET STARTED LAUNCHPAD (Full-Width Instant Frame-1 View) -->
       @if (activeView() === 'home') {
         <div class="canvas-scroll home-scroll">
           <section class="home-hero">
-            <div class="home-brand">
-              <img src="app-icon.png" alt="OmniScribe Studio" width="44" height="44" class="home-logo" />
-              <div class="home-brand-copy">
-                <div class="home-title-row">
-                  <h1>OmniScribe Studio</h1>
-                  <span class="version-chip">v{{ appVersion }}</span>
-                </div>
-                <p>Local-first multi-agent novel workbench. Connect your LLM server, manage optional Docker services, or jump straight into writing.</p>
+            <div class="home-brand-copy">
+              <div class="home-title-row">
+                <h1>Workspace Setup</h1>
+                <span class="version-chip">v{{ appVersion }}</span>
               </div>
+              <p>Connect an LLM host, manage optional built-in Docker services, or jump straight into writing.</p>
             </div>
             <button type="button" class="btn-secondary btn-sm" (click)="refreshAllStatus()" [disabled]="isCheckingEnv()">
               <app-icon name="refresh" [size]="14" />
@@ -340,9 +353,10 @@
             <div class="env-pill">
               <span
                 class="dot"
-                [class.dot-ok]="ollamaCli()?.cli_installed || envReport()?.ollama_installed"
-                [class.dot-warn]="ollamaCli() && !ollamaCli()?.cli_installed"
-                [class.dot-idle]="!ollamaCli() && !envReport()"
+                [class.dot-ok]="envReport()?.ollama_running"
+                [class.dot-warn]="envReport()?.ollama_installed && !envReport()?.ollama_running"
+                [class.dot-err]="envReport() && !envReport()?.ollama_installed"
+                [class.dot-idle]="!envReport() && !ollamaCli()"
               ></span>
               <span class="env-key">Ollama CLI</span>
               <strong>{{ ollamaStatusLabel() }}</strong>
@@ -376,60 +390,101 @@
           }
 
           <div class="home-grid">
-            <!-- Card 1: LLM Server / IP / API Endpoint -->
+            <!-- Card 1: LLM Server / Hosting Type / API Endpoint -->
             <article class="panel-card home-card">
               <div class="panel-head">
                 <h2>
                   <app-icon name="plug" [size]="16" />
                   <span>LLM Server / API Endpoint</span>
+                  <app-help-tip
+                    label="URL Formats by Hosting Server"
+                    text="Ollama: http://localhost:11434 or http://your-server-host:11434 (omit /v1 — OmniScribe handles both). vLLM: http://your-server-host:8000/v1. LM Studio: http://localhost:1234/v1. llama.cpp server: http://your-server-host:8080/v1. Auto-Detect checks Ollama first, then OpenAI-compatible /v1/models."
+                  />
                 </h2>
                 <span class="status-pill" [class.pill-ok]="ollamaProbe()?.reachable" [class.pill-err]="ollamaProbe() && !ollamaProbe()?.reachable">
                   {{ ollamaProbe()?.reachable ? 'Connected' : (ollamaProbe() ? 'Unreachable' : 'Ready') }}
                 </span>
               </div>
-              <p class="home-desc">
-                Enter your local Ollama URL, custom server IP (e.g. <code>http://host:11434</code>), or OpenAI-compatible API base URL. Works directly in the desktop app even before starting the Python gateway.
-              </p>
-              <label class="field-label" for="home-llm-url">Server IP or Endpoint URL</label>
-              <div class="inline-row">
-                <input
-                  id="home-llm-url"
-                  type="text"
-                  class="text-input flex-1"
-                  [ngModel]="runtimeSettings().ollama_base_url"
-                  (ngModelChange)="updateSettingField('ollama_base_url', $event)"
-                  placeholder="http://localhost:11434"
-                />
-                <button type="button" class="btn-primary" (click)="probeOllama()" [disabled]="isProbingOllama()">
+
+              <div class="llm-controls-row">
+                <label class="field-col server-type-col">
+                  <span class="field-label">Server Type</span>
+                  <select
+                    class="text-input"
+                    [ngModel]="llmServerType()"
+                    (ngModelChange)="setLlmServerType($event)"
+                    aria-label="LLM server type"
+                  >
+                    <option value="auto">Auto-Detect</option>
+                    <option value="ollama">Ollama</option>
+                    <option value="vllm">vLLM (/v1)</option>
+                    <option value="lm_studio">LM Studio (/v1)</option>
+                    <option value="llama_cpp">llama.cpp (/v1)</option>
+                    <option value="openai_compatible">OpenAI-Compatible</option>
+                  </select>
+                </label>
+
+                <label class="field-col flex-1">
+                  <span class="field-label">Host / Endpoint URL</span>
+                  <input
+                    id="home-llm-url"
+                    type="text"
+                    class="text-input"
+                    [ngModel]="runtimeSettings().ollama_base_url"
+                    (ngModelChange)="updateSettingField('ollama_base_url', $event)"
+                    [placeholder]="llmServerMeta().placeholder"
+                  />
+                </label>
+
+                <button type="button" class="btn-primary align-end" (click)="probeOllama()" [disabled]="isProbingOllama()">
                   <app-icon name="refresh" [size]="14" />
                   <span>{{ isProbingOllama() ? 'Testing...' : 'Test' }}</span>
                 </button>
               </div>
 
+              <p class="format-hint">{{ llmServerMeta().hint }} <code>{{ llmServerMeta().example }}</code></p>
+
               @if (ollamaProbe(); as probe) {
                 @if (probe.reachable) {
                   <div class="probe-summary">
-                    <span>{{ lastProbeProvider() || 'ollama' }} · {{ probe.latency_ms }} ms · {{ probe.models.length }} model(s) detected</span>
+                    <span>{{ lastProbeProvider() || 'ollama' }} · {{ probe.latency_ms }} ms · {{ probe.models.length }} model(s) detected · <code>{{ probe.url }}</code></span>
                     @if (probe.models.length > 0) {
                       <div class="tag-row">
-                        @for (m of probe.models.slice(0, 5); track m.name) {
+                        @for (m of probe.models.slice(0, 6); track m.name) {
                           <span class="model-tag">{{ m.name }}</span>
                         }
-                        @if (probe.models.length > 5) {
-                          <span class="model-tag">+{{ probe.models.length - 5 }} more</span>
+                        @if (probe.models.length > 6) {
+                          <span class="model-tag">+{{ probe.models.length - 6 }} more</span>
                         }
                       </div>
                     }
                   </div>
                 } @else {
-                  <div class="probe-error">{{ probe.error || 'Could not reach server. Verify IP, port, and firewall.' }}</div>
+                  <div class="probe-error">{{ probe.error || 'Could not reach server. Verify server type, host/port, and firewall.' }}</div>
                 }
               }
 
+              @if (modelConflictWarnings().length > 0) {
+                <div class="conflict-box" role="alert">
+                  <strong>Model Check:</strong>
+                  <ul>
+                    @for (w of modelConflictWarnings(); track w) {
+                      <li>{{ w }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+
               <div class="card-footer-actions">
-                @if (!(ollamaCli()?.cli_installed || envReport()?.ollama_installed)) {
+                @if (envReport() && !envReport()?.ollama_installed) {
                   <button type="button" class="btn-secondary btn-sm" (click)="installOllama()" [disabled]="isInstallingOllama()">
                     <span>{{ isInstallingOllama() ? 'Installing...' : 'Install Ollama' }}</span>
+                  </button>
+                }
+                @if (ollamaNeedsStart()) {
+                  <button type="button" class="btn-secondary btn-sm" (click)="startOllama()" [disabled]="isStartingOllama()">
+                    <app-icon name="play" [size]="13" />
+                    <span>{{ isStartingOllama() ? 'Starting...' : 'Start Local Ollama' }}</span>
                   </button>
                 }
                 <button type="button" class="btn-secondary btn-sm" (click)="goToView('models')">
@@ -445,13 +500,17 @@
                 <h2>
                   <app-icon name="server" [size]="16" />
                   <span>Backend Gateway Service</span>
+                  <app-help-tip
+                    label="What the Gateway Powers"
+                    text="The local FastAPI gateway runs dynamic web crawling, EPUB/PDF parsing, Plotline DAGs, the AI council, and automatic Zettlr backups using SQLite Lite with zero Docker required."
+                  />
                 </h2>
                 <span class="status-pill" [class.pill-ok]="backendOnline()" [class.pill-err]="!backendOnline()">
                   {{ backendOnline() ? 'Online' : 'Offline' }}
                 </span>
               </div>
               <p class="home-desc">
-                Powers dynamic web crawling, EPUB/PDF parsing, Plotline DAG generation, AI council agents, and automatic Zettlr backups. Uses local SQLite Lite with zero Docker needed.
+                Powers crawling, document parsing, Plotline DAGs, writer agents, and automatic backups. Runs zero-setup in Local SQLite Lite Mode.
               </p>
               <label class="field-label" for="home-gateway-url">Gateway URL</label>
               <div class="inline-row">
@@ -472,7 +531,7 @@
                 </button>
                 <button type="button" class="btn-secondary btn-sm" (click)="browseProjectDir()">
                   <app-icon name="folder" [size]="13" />
-                  <span>Select Repo Folder</span>
+                  <span>Select Source Folder</span>
                 </button>
                 <button type="button" class="btn-micro" (click)="copyText('scripts\\launch_desktop.bat', 'Launch command')">
                   Copy Launch Script
@@ -480,43 +539,64 @@
               </div>
             </article>
 
-            <!-- Card 3: Docker Services (Optional) -->
+            <!-- Card 3: Docker Services (Optional — Built-in Compose + Dynamic Ports) -->
             <article class="panel-card home-card">
               <div class="panel-head">
                 <h2>
                   <app-icon name="docker" [size]="16" />
                   <span>Docker Services (Optional)</span>
+                  <app-help-tip
+                    label="Built-In Compose & Dynamic Ports"
+                    text="OmniScribe ships docker-compose.yml inside the desktop app — no repo folder required. If Docker Desktop is installed but closed, Start Docker Stack tries to launch it automatically. Any busy port (5432, 7474, 7687, 6333, 6379, 8191) is automatically remapped to the next free port."
+                  />
                 </h2>
                 <span class="status-pill" [class.pill-ok]="dockerStatusLabel() === 'Running'">
                   {{ dockerStatusLabel() }}
                 </span>
               </div>
               <p class="home-desc">
-                Optional PostgreSQL, Neo4j, Qdrant, Redis, and FlareSolverr stack. Leave stopped to run smoothly in <strong>Local SQLite Lite Mode</strong>.
+                Optional PostgreSQL, Neo4j, Qdrant, Redis, and FlareSolverr stack. Uses the <strong>built-in compose file</strong> with automatic free-port mapping — or leave stopped for Local SQLite Lite Mode.
               </p>
-              <label class="field-label" for="home-project-dir">Project Folder (with <code>docker-compose.yml</code>)</label>
-              <div class="inline-row">
-                <input
-                  id="home-project-dir"
-                  type="text"
-                  class="text-input flex-1"
-                  [ngModel]="projectDir()"
-                  (ngModelChange)="setProjectDir($event)"
-                  placeholder="Select folder containing docker-compose.yml"
-                />
-                <button type="button" class="btn-secondary" (click)="browseProjectDir()">
-                  <app-icon name="folder" [size]="14" />
-                  <span>Browse</span>
-                </button>
-              </div>
+
+              @if (activeDockerPortList().length > 0) {
+                <div class="tag-row">
+                  @for (p of activeDockerPortList(); track p.service) {
+                    <span class="model-tag">{{ p.service }}:{{ p.port }}</span>
+                  }
+                </div>
+              }
+
+              @if (showCustomCompose()) {
+                <div class="custom-compose-box">
+                  <label class="field-label" for="home-project-dir">Custom Folder (with <code>docker-compose.yml</code>)</label>
+                  <div class="inline-row">
+                    <input
+                      id="home-project-dir"
+                      type="text"
+                      class="text-input flex-1"
+                      [ngModel]="projectDir()"
+                      (ngModelChange)="setProjectDir($event)"
+                      placeholder="Leave blank to use built-in compose"
+                    />
+                    <button type="button" class="btn-secondary btn-sm" (click)="browseProjectDir()">
+                      <app-icon name="folder" [size]="13" />
+                      <span>Browse</span>
+                    </button>
+                  </div>
+                </div>
+              }
+
               <div class="card-footer-actions">
                 <button type="button" class="btn-primary btn-sm" (click)="startDocker()" [disabled]="isRunningDockerAction()">
                   <app-icon name="play" [size]="13" />
-                  <span>{{ isRunningDockerAction() ? 'Working...' : 'Start Docker Stack' }}</span>
+                  <span>{{ isRunningDockerAction() ? 'Starting...' : 'Start Docker Stack' }}</span>
                 </button>
                 <button type="button" class="btn-secondary btn-sm" (click)="stopDocker()" [disabled]="isRunningDockerAction()">
                   <app-icon name="stop" [size]="13" />
                   <span>Stop Docker</span>
+                </button>
+                <button type="button" class="btn-micro" (click)="showCustomCompose.set(!showCustomCompose())">
+                  {{ showCustomCompose() ? 'Hide Custom Path' : 'Custom Compose File...' }}
                 </button>
               </div>
             </article>

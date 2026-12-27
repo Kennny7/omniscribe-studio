@@ -1,5 +1,5 @@
 # omniscribe-studio/docker-compose.yml
-version: "3.9"
+# Dynamic host port overrides are read from .env when started by OmniScribe Studio.
 
 services:
   postgres:
@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-daoforge_secret_2026}
       POSTGRES_DB: ${POSTGRES_DB:-omniscribe_db}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
@@ -31,8 +31,8 @@ services:
       NEO4J_PLUGINS: '["apoc"]'
       NEO4J_dbms_security_procedures_unrestricted: "apoc.*"
     ports:
-      - "7474:7474" # HTTP Studio
-      - "7687:7687" # Bolt Driver
+      - "${NEO4J_HTTP_PORT:-7474}:7474" # HTTP Studio
+      - "${NEO4J_BOLT_PORT:-7687}:7687" # Bolt Driver
     volumes:
       - ./data/neo4j/data:/data
       - ./data/neo4j/logs:/logs
@@ -50,8 +50,8 @@ services:
     container_name: omniscribe-qdrant
     restart: unless-stopped
     ports:
-      - "6333:6333" # REST API & Dashboard
-      - "6334:6334" # gRPC
+      - "${QDRANT_PORT:-6333}:6333" # REST API & Dashboard
+      - "${QDRANT_GRPC_PORT:-6334}:6334" # gRPC
     volumes:
       - ./data/qdrant:/qdrant/storage
     networks:
@@ -63,7 +63,7 @@ services:
     restart: unless-stopped
     command: redis-server --appendonly yes
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - ./data/redis:/data
     healthcheck:
@@ -82,7 +82,7 @@ services:
       - LOG_LEVEL=info
       - TZ=UTC
     ports:
-      - "8191:8191"
+      - "${FLARESOLVERR_PORT:-8191}:8191"
     networks:
       - omniscribe-net
 
