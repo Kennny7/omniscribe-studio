@@ -23,6 +23,7 @@ from ingestion_scraper.dag_crawler import (
     dag_crawler,
     embed_text_with_fallback,
     ingest_pasted_batch,
+    record_rag_feed_log,
 )
 from ingestion_scraper.parser_and_scraper import ingestion_service
 from manuscript_editor.editor_engine import manuscript_editor
@@ -36,11 +37,13 @@ from shared_core.enterprise_database_service import (
     CrawlJobModel,
     IngestedChapterModel,
     IngestedNovelModel,
+    LoreChunkModel,
     PlotDAGModel,
+    RagFeedLogModel,
     db_service,
 )
 from shared_core.model_registry import RAM_TIER_PRESETS, runtime_settings
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, func, select
 from translation_pipeline.translator import dao_translator
 
 
@@ -168,16 +171,31 @@ class WebScrapeRequest(BaseModel):
     use_uncensored: bool = False
 
 
+class CrawlInspectRequest(BaseModel):
+    project_id: str
+    url: str
+    use_firecrawl: bool = True
+    use_flaresolverr: bool = False
+
+
 class CrawlDAGRequest(BaseModel):
     project_id: str
     url: str
     max_chapters: int = 20
+    crawl_mode: str = "count"  # "count" | "all" | "range"
+    range_start: int | None = None
+    range_end: int | None = None
     use_firecrawl: bool = True
     use_flaresolverr: bool = False
     translate_if_raw: bool = True
     use_uncensored: bool = False
     index_in_rag: bool = True
     use_ai_selector_plan: bool = True
+
+
+class RagRestoreRequest(BaseModel):
+    backup_name: str | None = None
+    bundle: dict[str, Any] | None = None
 
 
 class ChapterEditRequest(BaseModel):
@@ -487,10 +505,22 @@ async def get_local_ollama_status() -> dict[str, Any]:
     """Checks whether Ollama CLI is installed locally and whether the configured host is reachable."""
     cli_path = shutil.which("ollama")
     version = None
+    running = False
     if cli_path:
         try:
             proc = subprocess.run([cli_path, "--version"], capture_output=True, text=True, timeout=4, check=False)
-            version = (proc.stdout or proc.stderr or "").strip()
+            combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".strip()
+            running = "could not connect" not in combined.lower()
+            for line in combined.splitlines():
+                t = line.strip()
+                tl = t.lower()
+                if "ollama version is" in tl or "client version is" in tl:
+                    parts = t.split(" is ", 1)
+                    if len(parts) == 2:
+                        version = parts[1].strip().split()[0]
+                        break
+            if not version:
+                version = "installed"
         except Exception:
             version = "installed"
     os_name = platform.system()
@@ -505,6 +535,7 @@ async def get_local_ollama_status() -> dict[str, Any]:
     )
     return {
         "cli_installed": cli_path is not None,
+        "cli_running": running,
         "cli_path": cli_path,
         "version": version,
         "os": os_name,
@@ -644,12 +675,25 @@ async def send_non_blocking_chat(req: ChatSubmissionRequest) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Ingestion: Dynamic DAG Web Crawler, Files/Dirs, Raw Paste, & Deduplication
 # ---------------------------------------------------------------------------
+@app.post("/api/ingest/inspect-url")
+async def inspect_novel_url_endpoint(req: CrawlInspectRequest) -> dict[str, Any]:
+    return await dag_crawler.inspect_novel_url(
+        project_id=req.project_id,
+        url=req.url,
+        use_firecrawl=req.use_firecrawl,
+        use_flaresolverr=req.use_flaresolverr,
+    )
+
+
 @app.post("/api/ingest/crawl-dag")
 async def crawl_novel_with_dag(req: CrawlDAGRequest) -> dict[str, Any]:
     return await dag_crawler.crawl_novel_dag(
         project_id=req.project_id,
         url=req.url,
         max_chapters=req.max_chapters,
+        crawl_mode=req.crawl_mode,
+        range_start=req.range_start,
+        range_end=req.range_end,
         use_firecrawl=req.use_firecrawl,
         use_flaresolverr=req.use_flaresolverr,
         translate_if_raw=req.translate_if_raw,
@@ -769,6 +813,20 @@ async def ingest_local_directory(req: DirectoryIngestRequest) -> dict[str, Any]:
                 "paragraphs": paras,
             }
         )
+    if output_chapters or skipped:
+        await record_rag_feed_log(
+            project_id=req.project_id,
+            novel_id=None,
+            source_type="file",
+            source_ref=req.directory_path,
+            title=req.directory_path.replace("\\", "/").rsplit("/", 1)[-1] or req.directory_path,
+            items_added=len(output_chapters),
+            duplicates_skipped=skipped,
+            chunks_indexed=0,
+            genres=sorted({g for c in output_chapters for g in (c.get("genres") or [])}),
+            metadata_tags=sorted({t for c in output_chapters for t in (c.get("metadata_tags") or [])}),
+            notes="Local file/folder ingestion",
+        )
     return {
         "project_id": req.project_id,
         "new_chapters": len(output_chapters),
@@ -826,6 +884,301 @@ async def query_optional_rag(req: RagQueryRequest) -> dict[str, Any]:
         limit=req.limit,
     )
     return {"query": req.query, "results": hits}
+
+
+def _rag_backups_dir():
+    d = settings.DATA_DIR / "rag_backups"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+async def _export_rag_bundle(project_id: str | None = None) -> dict[str, Any]:
+    from datetime import UTC, datetime
+
+    async with db_service.session() as session:
+        n_stmt = select(IngestedNovelModel)
+        c_stmt = select(IngestedChapterModel)
+        k_stmt = select(LoreChunkModel)
+        l_stmt = select(RagFeedLogModel)
+        if project_id:
+            n_stmt = n_stmt.where(IngestedNovelModel.project_id == project_id)
+            c_stmt = c_stmt.where(IngestedChapterModel.project_id == project_id)
+            k_stmt = k_stmt.where(LoreChunkModel.project_id == project_id)
+            l_stmt = l_stmt.where(RagFeedLogModel.project_id == project_id)
+
+        novels = (await session.execute(n_stmt)).scalars().all()
+        chapters = (await session.execute(c_stmt)).scalars().all()
+        chunks = (await session.execute(k_stmt)).scalars().all()
+        logs = (await session.execute(l_stmt)).scalars().all()
+
+    return {
+        "schema_version": "1.0",
+        "exported_at": datetime.now(UTC).isoformat(),
+        "app_version": settings.APP_VERSION,
+        "project_id": project_id or "all",
+        "novels": [
+            {
+                "novel_id": n.novel_id,
+                "project_id": n.project_id,
+                "title": n.title,
+                "source_url": n.source_url,
+                "source_domain": n.source_domain,
+                "source_type": n.source_type,
+                "is_raw": bool(n.is_raw),
+                "total_chapters": int(n.total_chapters or 0),
+                "genres_json": n.genres_json or [],
+            }
+            for n in novels
+        ],
+        "chapters": [
+            {
+                "novel_id": c.novel_id,
+                "project_id": c.project_id,
+                "chapter_index": int(c.chapter_index or 1),
+                "chapter_url": c.chapter_url,
+                "title": c.title,
+                "content_hash": c.content_hash,
+                "raw_text": c.raw_text,
+                "translated_text": c.translated_text,
+                "is_translated": bool(c.is_translated),
+                "metadata_tags_json": c.metadata_tags_json or [],
+                "genres_json": c.genres_json or [],
+                "word_count": int(c.word_count or 0),
+            }
+            for c in chapters
+        ],
+        "chunks": [
+            {
+                "chunk_id": k.chunk_id,
+                "project_id": k.project_id,
+                "novel_id": k.novel_id,
+                "chapter_index": int(k.chapter_index or 1),
+                "title": k.title,
+                "text_content": k.text_content,
+                "genres_json": k.genres_json or [],
+                "metadata_tags_json": k.metadata_tags_json or [],
+                "embedding_json": k.embedding_json or [],
+            }
+            for k in chunks
+        ],
+        "feed_logs": [
+            {
+                "log_id": lg.log_id,
+                "project_id": lg.project_id,
+                "novel_id": lg.novel_id,
+                "source_type": lg.source_type,
+                "source_ref": lg.source_ref,
+                "title": lg.title,
+                "items_added": int(lg.items_added or 0),
+                "duplicates_skipped": int(lg.duplicates_skipped or 0),
+                "chunks_indexed": int(lg.chunks_indexed or 0),
+                "genres_json": lg.genres_json or [],
+                "metadata_tags_json": lg.metadata_tags_json or [],
+                "notes": lg.notes,
+            }
+            for lg in logs
+        ],
+    }
+
+
+@app.get("/api/rag/history")
+async def get_rag_history(project_id: str | None = None) -> dict[str, Any]:
+    async with db_service.session() as session:
+        l_stmt = select(RagFeedLogModel).order_by(desc(RagFeedLogModel.created_at)).limit(100)
+        n_count = select(func.count()).select_from(IngestedNovelModel)
+        c_count = select(func.count()).select_from(IngestedChapterModel)
+        k_count = select(func.count()).select_from(LoreChunkModel)
+        if project_id:
+            l_stmt = l_stmt.where(RagFeedLogModel.project_id == project_id)
+            n_count = n_count.where(IngestedNovelModel.project_id == project_id)
+            c_count = c_count.where(IngestedChapterModel.project_id == project_id)
+            k_count = k_count.where(LoreChunkModel.project_id == project_id)
+        logs = (await session.execute(l_stmt)).scalars().all()
+        total_novels = int((await session.execute(n_count)).scalar() or 0)
+        total_chapters = int((await session.execute(c_count)).scalar() or 0)
+        total_chunks = int((await session.execute(k_count)).scalar() or 0)
+
+    return {
+        "total_novels": total_novels,
+        "total_chapters": total_chapters,
+        "total_chunks": total_chunks,
+        "db_path": str(settings.SQLITE_FALLBACK_PATH),
+        "history": [
+            {
+                "log_id": lg.log_id,
+                "project_id": lg.project_id,
+                "novel_id": lg.novel_id,
+                "source_type": lg.source_type,
+                "source_ref": lg.source_ref,
+                "title": lg.title,
+                "items_added": int(lg.items_added or 0),
+                "duplicates_skipped": int(lg.duplicates_skipped or 0),
+                "chunks_indexed": int(lg.chunks_indexed or 0),
+                "genres": lg.genres_json or [],
+                "metadata_tags": lg.metadata_tags_json or [],
+                "notes": lg.notes,
+                "created_at": lg.created_at.isoformat() if lg.created_at else None,
+            }
+            for lg in logs
+        ],
+    }
+
+
+@app.get("/api/rag/backups")
+async def list_rag_backups() -> dict[str, Any]:
+    from datetime import UTC, datetime
+
+    bdir = _rag_backups_dir()
+    items = []
+    for p in sorted(bdir.glob("rag-backup-*.json"), reverse=True):
+        stat = p.stat()
+        items.append(
+            {
+                "name": p.name,
+                "path": str(p),
+                "size_bytes": stat.st_size,
+                "created_at": datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat(),
+            }
+        )
+    return {"backups_dir": str(bdir), "backups": items}
+
+
+@app.post("/api/rag/backup")
+async def create_rag_backup(project_id: str | None = None) -> dict[str, Any]:
+    from datetime import UTC, datetime
+
+    bundle = await _export_rag_bundle(project_id=project_id)
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    name = f"rag-backup-{stamp}.json"
+    out_path = _rag_backups_dir() / name
+    out_path.write_text(json.dumps(bundle, ensure_ascii=False), encoding="utf-8")
+    return {
+        "name": name,
+        "path": str(out_path),
+        "size_bytes": out_path.stat().st_size,
+        "novels": len(bundle["novels"]),
+        "chapters": len(bundle["chapters"]),
+        "chunks": len(bundle["chunks"]),
+    }
+
+
+@app.get("/api/rag/export")
+async def export_rag_json(project_id: str | None = None) -> dict[str, Any]:
+    return await _export_rag_bundle(project_id=project_id)
+
+
+@app.post("/api/rag/restore")
+async def restore_rag_backup(req: RagRestoreRequest) -> dict[str, Any]:
+    if req.bundle:
+        bundle = req.bundle
+        source_ref = "upload://json"
+    elif req.backup_name:
+        safe_name = req.backup_name.replace("\\", "/").split("/")[-1]
+        bpath = _rag_backups_dir() / safe_name
+        if not bpath.exists():
+            raise HTTPException(status_code=404, detail=f"Backup '{safe_name}' not found.")
+        bundle = json.loads(bpath.read_text(encoding="utf-8"))
+        source_ref = str(bpath)
+    else:
+        raise HTTPException(status_code=400, detail="Provide backup_name or JSON bundle.")
+
+    restored_novels = 0
+    restored_chapters = 0
+    skipped_chapters = 0
+    restored_chunks = 0
+
+    async with db_service.session() as session:
+        existing_hashes = {
+            r[0]
+            for r in (await session.execute(select(IngestedChapterModel.content_hash))).all()
+            if r[0]
+        }
+        for n in bundle.get("novels", []):
+            if not await session.get(IngestedNovelModel, n["novel_id"]):
+                session.add(
+                    IngestedNovelModel(
+                        novel_id=n["novel_id"],
+                        project_id=n.get("project_id", "default-novel"),
+                        title=n.get("title", "Restored Novel"),
+                        source_url=n.get("source_url"),
+                        source_domain=n.get("source_domain"),
+                        source_type=n.get("source_type", "restore"),
+                        is_raw=bool(n.get("is_raw", False)),
+                        total_chapters=int(n.get("total_chapters", 0)),
+                        genres_json=n.get("genres_json", []),
+                    )
+                )
+                restored_novels += 1
+        for c in bundle.get("chapters", []):
+            h = c.get("content_hash", "")
+            if h and h in existing_hashes:
+                skipped_chapters += 1
+                continue
+            existing_hashes.add(h)
+            session.add(
+                IngestedChapterModel(
+                    novel_id=c["novel_id"],
+                    project_id=c.get("project_id", "default-novel"),
+                    chapter_index=int(c.get("chapter_index", 1)),
+                    chapter_url=c.get("chapter_url"),
+                    title=c.get("title", "Restored Chapter"),
+                    content_hash=h,
+                    raw_text=c.get("raw_text", ""),
+                    translated_text=c.get("translated_text"),
+                    is_translated=bool(c.get("is_translated", False)),
+                    metadata_tags_json=c.get("metadata_tags_json", []),
+                    genres_json=c.get("genres_json", []),
+                    word_count=int(c.get("word_count", 0)),
+                )
+            )
+            restored_chapters += 1
+        for k in bundle.get("chunks", []):
+            await session.merge(
+                LoreChunkModel(
+                    chunk_id=k["chunk_id"],
+                    project_id=k.get("project_id", "default-novel"),
+                    novel_id=k.get("novel_id", ""),
+                    chapter_index=int(k.get("chapter_index", 1)),
+                    title=k.get("title", ""),
+                    text_content=k.get("text_content", ""),
+                    genres_json=k.get("genres_json", []),
+                    metadata_tags_json=k.get("metadata_tags_json", []),
+                    embedding_json=k.get("embedding_json", []),
+                )
+            )
+            restored_chunks += 1
+
+    await record_rag_feed_log(
+        project_id=str(bundle.get("project_id") or "default-novel"),
+        novel_id=None,
+        source_type="restore",
+        source_ref=source_ref,
+        title="RAG Backup Restore",
+        items_added=restored_chapters,
+        duplicates_skipped=skipped_chapters,
+        chunks_indexed=restored_chunks,
+        notes=f"Restored {restored_novels} novel(s) from {source_ref}",
+    )
+    return {
+        "status": "restored",
+        "novels_restored": restored_novels,
+        "chapters_restored": restored_chapters,
+        "chapters_skipped": skipped_chapters,
+        "chunks_restored": restored_chunks,
+    }
+
+
+@app.delete("/api/rag/novel/{novel_id}")
+async def delete_ingested_novel(novel_id: str) -> dict[str, Any]:
+    async with db_service.session() as session:
+        await session.execute(delete(LoreChunkModel).where(LoreChunkModel.novel_id == novel_id))
+        await session.execute(
+            delete(IngestedChapterModel).where(IngestedChapterModel.novel_id == novel_id)
+        )
+        await session.execute(
+            delete(IngestedNovelModel).where(IngestedNovelModel.novel_id == novel_id)
+        )
+    return {"status": "deleted", "novel_id": novel_id}
 
 
 # ---------------------------------------------------------------------------

@@ -181,6 +181,118 @@
   background: var(--bg-canvas);
 }
 
+/* Embedded Live Service Terminals & Expand Modal */
+.mini-terminal {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0d1017;
+  color: #cbd5e1;
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.terminal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.28rem 0.55rem;
+  background: #141923;
+  border-bottom: 1px solid #262e3f;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.terminal-body {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  height: 76px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.69rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #d6deeb;
+}
+
+.mini-terminal-tall .terminal-body {
+  height: 98px;
+}
+
+.log-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 10, 15, 0.72);
+  padding: 1.25rem;
+}
+
+.log-modal {
+  width: min(980px, 94vw);
+  height: min(640px, 84vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: #0d1017;
+  color: #e2e8f0;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+.log-path-line {
+  padding: 0.28rem 0.65rem;
+  background: #111520;
+  border-bottom: 1px solid #222a3a;
+  font-size: 0.69rem;
+  color: #94a3b8;
+}
+
+.log-modal-body {
+  flex: 1;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.inspect-summary {
+  padding: 0.65rem 0.8rem;
+  border-radius: 7px;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.06);
+}
+
+.inspect-summary.inspect-err {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+}
+
+.file-btn {
+  cursor: pointer;
+}
+
 .home-status-strip {
   display: flex;
   flex-wrap: wrap;

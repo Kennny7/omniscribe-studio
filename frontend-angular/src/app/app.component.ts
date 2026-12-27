@@ -9,6 +9,7 @@ import type {
   AutomationMode,
   ChapterBackup,
   ChatMessage,
+  CrawlInspectResult,
   CrawlJob,
   EnvironmentReport,
   LibraryNovel,
@@ -18,6 +19,8 @@ import type {
   OllamaProbeResult,
   ParagraphBlock,
   PlotDag,
+  RagBackupMeta,
+  RagHistoryResponse,
   RagHit,
   RamTier,
   RuntimeSettings,
@@ -42,10 +45,11 @@ export class AppComponent implements OnInit, OnDestroy {
   private readonly tauri = inject(TauriBridgeService);
   private ws?: WebSocket;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
-  private backendPollTimers: Array<ReturnType<typeof setTimeout>> = [];
+  private dockerLogTimer?: ReturnType<typeof setInterval>;
+  private backendPollTimer?: ReturnType<typeof setInterval>;
 
   // Runtime & Theme (instant render — zero blocking splash screen)
-  readonly appVersion = '0.3.2';
+  readonly appVersion = '0.4.0';
   readonly isDesktopApp = signal(false);
   readonly isCheckingEnv = signal(false);
   readonly envReport = signal<EnvironmentReport | null>(null);
@@ -57,7 +61,13 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly lastProbeProvider = signal('');
   readonly isRunningDockerAction = signal(false);
   readonly isStartingBackend = signal(false);
+  readonly backendElapsedSec = signal(0);
   readonly isStartingOllama = signal(false);
+  readonly dockerLogText = signal('');
+  readonly dockerLogPath = signal('');
+  readonly backendLogText = signal('');
+  readonly backendLogPath = signal('');
+  readonly expandedLogKind = signal<'docker' | 'backend' | null>(null);
   readonly serviceActionMessage = signal<{ kind: 'ok' | 'err' | 'info'; text: string; output?: string } | null>(null);
 
   readonly activeTheme = signal<StudioTheme>('theme-dark');
@@ -181,9 +191,14 @@ export class AppComponent implements OnInit, OnDestroy {
   ]);
 
   // Dynamic Crawler & Multi-Format Ingestion State
-  readonly ingestTab = signal<'crawl' | 'file' | 'paste' | 'rag'>('crawl');
+  readonly ingestTab = signal<'crawl' | 'file' | 'paste' | 'rag' | 'history'>('crawl');
   readonly crawlUrl = signal('');
+  readonly crawlMode = signal<'all' | 'range' | 'count'>('count');
+  readonly crawlRangeStart = signal(1);
+  readonly crawlRangeEnd = signal(50);
   readonly crawlMaxChapters = signal(15);
+  readonly crawlInspect = signal<CrawlInspectResult | null>(null);
+  readonly isInspectingCrawl = signal(false);
   readonly crawlUseFirecrawl = signal(true);
   readonly crawlUseFlaresolverr = signal(false);
   readonly crawlTranslateRaw = signal(true);
@@ -205,6 +220,10 @@ export class AppComponent implements OnInit, OnDestroy {
   readonly ragQueryText = signal('');
   readonly ragFilterTag = signal('');
   readonly ragHits = signal<RagHit[]>([]);
+  readonly ragHistory = signal<RagHistoryResponse | null>(null);
+  readonly ragBackups = signal<RagBackupMeta[]>([]);
+  readonly ragBackupsDir = signal('');
+  readonly isWorkingRagBackup = signal(false);
 
   // DAG Plotline Designer State
   readonly plotCommand = signal(
@@ -294,7 +313,12 @@ export class AppComponent implements OnInit, OnDestroy {
     }
     if (cli) {
       if (!cli.cli_installed) return 'Missing';
-      return cli.version ? `Installed (${cli.version})` : 'Installed';
+      const cleaned = (cli.version || '')
+        .replace(/warning:.*$/i, '')
+        .replace(/ollama version is/i, '')
+        .replace(/client version is/i, '')
+        .trim();
+      return cleaned ? `Installed (${cleaned})` : 'Installed';
     }
     return this.isDesktopApp() ? 'Checking' : 'Unknown';
   });
@@ -411,7 +435,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    for (const t of this.backendPollTimers) clearTimeout(t);
+    if (this.dockerLogTimer) clearInterval(this.dockerLogTimer);
+    if (this.backendPollTimer) clearInterval(this.backendPollTimer);
     this.ws?.close();
   }
 
@@ -455,49 +480,77 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private async initializeInBackground(): Promise<void> {
-    const tasks: Array<Promise<unknown>> = [this.refreshEnvironment()];
+    const tasks: Array<Promise<unknown>> = [
+      this.refreshEnvironment(),
+      this.refreshServiceLog('docker'),
+      this.refreshServiceLog('backend'),
+    ];
     tasks.push(
       this.refreshHealthStatus().then(async () => {
         if (this.backendOnline()) {
-          await Promise.allSettled([
-            this.loadRuntimeSettings(),
-            this.loadModelCatalog(),
-            this.refreshOllamaCliStatus(),
-            this.loadAgents(),
-            this.refreshLibrary(),
-            this.refreshCrawlJobs(),
-            this.refreshPlotDags(),
-          ]);
-          this.refreshRecommendation();
-          this.connectWebSocketStreams();
+          await this.loadAllBackendData();
         }
       })
     );
     await Promise.allSettled(tasks);
   }
 
+  private async loadAllBackendData(): Promise<void> {
+    await Promise.allSettled([
+      this.loadRuntimeSettings(),
+      this.loadModelCatalog(),
+      this.refreshOllamaCliStatus(),
+      this.loadAgents(),
+      this.refreshLibrary(),
+      this.refreshCrawlJobs(),
+      this.refreshPlotDags(),
+      this.refreshRagHistory(),
+    ]);
+    this.refreshRecommendation();
+    if (!this.ws || this.ws.readyState > WebSocket.OPEN) {
+      this.connectWebSocketStreams();
+    }
+  }
+
   async refreshAllStatus(): Promise<void> {
     this.api.setApiBase(this.gatewayUrl());
     this.saveLocalPref('omniscribe-api-base', this.api.apiBase);
-    await Promise.allSettled([this.refreshEnvironment(), this.refreshHealthStatus()]);
+    await Promise.allSettled([
+      this.refreshEnvironment(),
+      this.refreshHealthStatus(),
+      this.refreshServiceLog('docker'),
+      this.refreshServiceLog('backend'),
+    ]);
     if (this.backendOnline()) {
-      await Promise.allSettled([
-        this.loadRuntimeSettings(),
-        this.loadModelCatalog(),
-        this.refreshOllamaCliStatus(),
-        this.loadAgents(),
-        this.refreshLibrary(),
-        this.refreshCrawlJobs(),
-        this.refreshPlotDags(),
-      ]);
-      this.refreshRecommendation();
-      if (!this.ws || this.ws.readyState > WebSocket.OPEN) {
-        this.connectWebSocketStreams();
-      }
+      await this.loadAllBackendData();
       this.notify('ok', 'Status refreshed — backend gateway online.');
     } else {
       this.notify('info', 'Status refreshed. Backend gateway is offline (direct desktop controls remain active).');
     }
+  }
+
+  resetCachedPreferences(): void {
+    try {
+      for (const k of [
+        'omniscribe-llm-url',
+        'omniscribe-llm-server-type',
+        'omniscribe-api-base',
+        'omniscribe-project-dir',
+        'omniscribe-workspace-path',
+      ]) {
+        localStorage.removeItem(k);
+      }
+    } catch {
+      // ignore
+    }
+    this.gatewayUrl.set('http://127.0.0.1:8000');
+    this.api.setApiBase('http://127.0.0.1:8000');
+    this.llmServerType.set('auto');
+    this.projectDir.set('');
+    this.workspacePath.set('');
+    this.runtimeSettings.update((curr) => ({ ...curr, ollama_base_url: 'http://localhost:11434' }));
+    this.ollamaProbe.set(null);
+    this.notify('ok', 'Cleared cached URLs and folder paths.');
   }
 
   async refreshEnvironment(): Promise<void> {
@@ -572,6 +625,55 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
+  async refreshServiceLog(kind: 'docker' | 'backend'): Promise<void> {
+    if (!this.tauri.isTauri) return;
+    try {
+      const snap = await this.tauri.readServiceLog(kind);
+      if (kind === 'docker') {
+        this.dockerLogText.set(snap.content);
+        this.dockerLogPath.set(snap.path);
+      } else {
+        this.backendLogText.set(snap.content);
+        this.backendLogPath.set(snap.path);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async clearServiceLog(kind: 'docker' | 'backend'): Promise<void> {
+    await this.tauri.clearServiceLog(kind);
+    if (kind === 'docker') this.dockerLogText.set('');
+    else this.backendLogText.set('');
+  }
+
+  private pollDockerLogUntilDone(): void {
+    if (this.dockerLogTimer) clearInterval(this.dockerLogTimer);
+    let ticks = 0;
+    this.dockerLogTimer = setInterval(async () => {
+      ticks += 1;
+      await this.refreshServiceLog('docker');
+      const txt = this.dockerLogText();
+      const finished =
+        txt.includes('[OMNISCRIBE] STATUS: DONE') ||
+        txt.includes('[OMNISCRIBE] STATUS: FAILED') ||
+        txt.includes('[OMNISCRIBE] STATUS: ERROR');
+      if (finished || ticks >= 160) {
+        if (this.dockerLogTimer) clearInterval(this.dockerLogTimer);
+        this.isRunningDockerAction.set(false);
+        await this.refreshEnvironment();
+        if (txt.includes('STATUS: DONE')) {
+          this.notify('ok', 'Docker operation finished cleanly.');
+          if (this.backendOnline() && txt.includes('up -d')) {
+            await this.switchStorageTarget('docker');
+          }
+        } else if (finished) {
+          this.notify('err', 'Docker command failed — expand the Docker log terminal for details.');
+        }
+      }
+    }, 1500);
+  }
+
   async startDocker(): Promise<void> {
     this.isRunningDockerAction.set(true);
     this.serviceActionMessage.set({ kind: 'info', text: 'Starting Docker Compose services...' });
@@ -581,20 +683,21 @@ export class AppComponent implements OnInit, OnDestroy {
         this.activeDockerPorts.set(res.active_ports);
       }
       this.serviceActionMessage.set({
-        kind: res.ok ? 'ok' : 'err',
+        kind: res.ok ? 'info' : 'err',
         text: res.message,
         output: res.output || undefined,
       });
-      this.notify(res.ok ? 'ok' : 'err', res.message);
-      await this.refreshEnvironment();
-      if (res.ok && this.backendOnline()) {
-        await this.switchStorageTarget('docker');
+      await this.refreshServiceLog('docker');
+      if (res.ok && this.tauri.isTauri) {
+        this.pollDockerLogUntilDone();
+      } else {
+        this.isRunningDockerAction.set(false);
+        this.notify(res.ok ? 'ok' : 'err', res.message);
       }
     } catch (e) {
+      this.isRunningDockerAction.set(false);
       this.serviceActionMessage.set({ kind: 'err', text: `Docker start error: ${e}` });
       this.notify('err', `Docker start error: ${e}`);
-    } finally {
-      this.isRunningDockerAction.set(false);
     }
   }
 
@@ -604,66 +707,76 @@ export class AppComponent implements OnInit, OnDestroy {
     try {
       const res = await this.tauri.stopDockerServices(this.projectDir());
       this.serviceActionMessage.set({
-        kind: res.ok ? 'ok' : 'err',
+        kind: res.ok ? 'info' : 'err',
         text: res.message,
         output: res.output || undefined,
       });
-      this.notify(res.ok ? 'ok' : 'err', res.message);
-      await this.refreshEnvironment();
-      if (res.ok && this.backendOnline()) {
-        await this.switchStorageTarget('local');
+      await this.refreshServiceLog('docker');
+      if (res.ok && this.tauri.isTauri) {
+        this.pollDockerLogUntilDone();
+      } else {
+        this.isRunningDockerAction.set(false);
+        this.notify(res.ok ? 'ok' : 'err', res.message);
       }
     } catch (e) {
+      this.isRunningDockerAction.set(false);
       this.serviceActionMessage.set({ kind: 'err', text: `Docker stop error: ${e}` });
       this.notify('err', `Docker stop error: ${e}`);
-    } finally {
-      this.isRunningDockerAction.set(false);
     }
   }
 
   async startBackend(): Promise<void> {
     this.isStartingBackend.set(true);
-    this.serviceActionMessage.set({ kind: 'info', text: 'Launching local FastAPI gateway...' });
+    this.backendElapsedSec.set(0);
+    this.serviceActionMessage.set({ kind: 'info', text: 'Launching local FastAPI gateway (~15–25s on cold start)...' });
     try {
       const res = await this.tauri.startLocalBackend(this.projectDir());
       this.serviceActionMessage.set({
-        kind: res.ok ? 'ok' : 'err',
+        kind: res.ok ? 'info' : 'err',
         text: res.message,
         output: res.output || undefined,
       });
-      this.notify(res.ok ? 'ok' : 'err', res.message);
-      if (res.ok) {
-        for (const t of this.backendPollTimers) clearTimeout(t);
-        this.backendPollTimers = [2000, 4500, 7500].map((delay) =>
-          setTimeout(async () => {
-            if (!this.backendOnline()) {
-              await this.refreshHealthStatus();
-              if (this.backendOnline()) {
-                await Promise.allSettled([
-                  this.loadRuntimeSettings(),
-                  this.loadModelCatalog(),
-                  this.refreshOllamaCliStatus(),
-                  this.loadAgents(),
-                  this.refreshLibrary(),
-                  this.refreshCrawlJobs(),
-                  this.refreshPlotDags(),
-                ]);
-                this.refreshRecommendation();
-                this.connectWebSocketStreams();
-                this.serviceActionMessage.set({
-                  kind: 'ok',
-                  text: 'Local backend gateway is online and ready.',
-                });
-              }
-            }
-          }, delay)
-        );
+      await this.refreshServiceLog('backend');
+      if (!res.ok) {
+        this.isStartingBackend.set(false);
+        this.notify('err', res.message);
+        return;
       }
+      if (this.backendPollTimer) clearInterval(this.backendPollTimer);
+      const startedAt = Date.now();
+      this.backendPollTimer = setInterval(async () => {
+        const elapsed = Math.round((Date.now() - startedAt) / 1000);
+        this.backendElapsedSec.set(elapsed);
+        await this.refreshServiceLog('backend');
+        await this.refreshHealthStatus();
+        const txt = this.backendLogText();
+        if (this.backendOnline()) {
+          if (this.backendPollTimer) clearInterval(this.backendPollTimer);
+          this.isStartingBackend.set(false);
+          await this.loadAllBackendData();
+          this.serviceActionMessage.set({ kind: 'ok', text: `Backend gateway online in ${elapsed}s.` });
+          this.notify('ok', `Backend gateway online in ${elapsed}s.`);
+        } else if (txt.includes('[OMNISCRIBE] STATUS: FAILED') || txt.includes('[OMNISCRIBE] STATUS: ERROR')) {
+          if (this.backendPollTimer) clearInterval(this.backendPollTimer);
+          this.isStartingBackend.set(false);
+          this.serviceActionMessage.set({
+            kind: 'err',
+            text: 'Backend exited before binding port 8000 — check the Backend Log terminal.',
+          });
+          this.notify('err', 'Backend failed to start — expand the Backend log for details.');
+        } else if (elapsed >= 60) {
+          if (this.backendPollTimer) clearInterval(this.backendPollTimer);
+          this.isStartingBackend.set(false);
+          this.serviceActionMessage.set({
+            kind: 'err',
+            text: 'Backend did not respond within 60s. Expand the Backend Log terminal to inspect progress or errors.',
+          });
+        }
+      }, 2000);
     } catch (e) {
+      this.isStartingBackend.set(false);
       this.serviceActionMessage.set({ kind: 'err', text: `Backend launch error: ${e}` });
       this.notify('err', `Backend launch error: ${e}`);
-    } finally {
-      this.isStartingBackend.set(false);
     }
   }
 
@@ -1213,6 +1326,38 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   // --- Dynamic Crawler & Ingest ---
+  async runCrawlInspect(): Promise<void> {
+    const url = this.crawlUrl().trim();
+    if (!url) {
+      this.notify('info', 'Enter a novel profile or TOC URL first.');
+      return;
+    }
+    this.isInspectingCrawl.set(true);
+    try {
+      const info = await this.api.inspectCrawlUrl({
+        project_id: this.projectId(),
+        url,
+        use_firecrawl: this.crawlUseFirecrawl(),
+        use_flaresolverr: this.crawlUseFlaresolverr(),
+      });
+      this.crawlInspect.set(info);
+      if (info.ok) {
+        this.crawlRangeStart.set(Math.min(info.total_chapters || 1, info.already_crawled + 1));
+        this.crawlRangeEnd.set(info.total_chapters || 1);
+        this.notify(
+          'ok',
+          `Found ${info.total_chapters} chapters (${info.already_crawled} already crawled, ${info.new_chapters} new).`
+        );
+      } else {
+        this.notify('err', `Inspect failed: ${info.error || 'Blocked or unreachable'}`);
+      }
+    } catch (e) {
+      this.notify('err', `Inspect error: ${e}`);
+    } finally {
+      this.isInspectingCrawl.set(false);
+    }
+  }
+
   async runCrawlDag(): Promise<void> {
     const url = this.crawlUrl().trim();
     if (!url) {
@@ -1226,6 +1371,9 @@ export class AppComponent implements OnInit, OnDestroy {
         project_id: this.projectId(),
         url,
         max_chapters: this.crawlMaxChapters(),
+        crawl_mode: this.crawlMode(),
+        range_start: this.crawlMode() === 'range' ? this.crawlRangeStart() : null,
+        range_end: this.crawlMode() === 'range' ? this.crawlRangeEnd() : null,
         use_firecrawl: this.crawlUseFirecrawl(),
         use_flaresolverr: this.crawlUseFlaresolverr(),
         translate_if_raw: this.crawlTranslateRaw(),
@@ -1239,7 +1387,7 @@ export class AppComponent implements OnInit, OnDestroy {
       } else {
         this.notify('err', `Crawl stopped cleanly: ${job.failure_reason || 'Failed'}`);
       }
-      await Promise.allSettled([this.refreshLibrary(), this.refreshCrawlJobs()]);
+      await Promise.allSettled([this.refreshLibrary(), this.refreshCrawlJobs(), this.refreshRagHistory()]);
     } catch (e) {
       this.notify('err', `Crawl error: ${e}`);
     } finally {
@@ -1261,7 +1409,7 @@ export class AppComponent implements OnInit, OnDestroy {
         use_uncensored: this.useUncensoredModel(),
       });
       this.notify('ok', `Ingested ${res.new_chapters} new file(s), skipped ${res.skipped_duplicates} duplicate(s).`);
-      await this.refreshLibrary();
+      await Promise.allSettled([this.refreshLibrary(), this.refreshRagHistory()]);
     } catch (e) {
       this.notify('err', `Directory ingest failed: ${e}`);
     } finally {
@@ -1285,7 +1433,7 @@ export class AppComponent implements OnInit, OnDestroy {
       });
       this.notify('ok', `Ingested ${res.sections_ingested} section(s), skipped ${res.skipped_duplicates} duplicate(s).`);
       this.pasteText.set('');
-      await this.refreshLibrary();
+      await Promise.allSettled([this.refreshLibrary(), this.refreshRagHistory()]);
     } catch (e) {
       this.notify('err', `Paste ingest failed: ${e}`);
     } finally {
@@ -1312,6 +1460,100 @@ export class AppComponent implements OnInit, OnDestroy {
       this.libraryNovels.set(await this.api.listLibrary(this.projectId()));
     } catch {
       // ignore offline
+    }
+  }
+
+  async refreshRagHistory(): Promise<void> {
+    try {
+      const [hist, bk] = await Promise.all([
+        this.api.getRagHistory(this.projectId()),
+        this.api.listRagBackups(),
+      ]);
+      this.ragHistory.set(hist);
+      this.ragBackups.set(bk.backups);
+      this.ragBackupsDir.set(bk.backups_dir);
+    } catch {
+      // ignore offline
+    }
+  }
+
+  async createRagSnapshot(): Promise<void> {
+    this.isWorkingRagBackup.set(true);
+    try {
+      const res = await this.api.createRagBackup(this.projectId());
+      this.notify('ok', `Saved backup '${res.name}' (${res.novels} novels, ${res.chapters} ch, ${res.chunks} chunks).`);
+      await this.refreshRagHistory();
+    } catch (e) {
+      this.notify('err', `Backup failed: ${e}`);
+    } finally {
+      this.isWorkingRagBackup.set(false);
+    }
+  }
+
+  async exportRagToFile(): Promise<void> {
+    this.isWorkingRagBackup.set(true);
+    try {
+      const bundle = await this.api.exportRagJson(this.projectId());
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `omniscribe-rag-${this.projectId()}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.notify('ok', 'Exported RAG database JSON backup.');
+    } catch (e) {
+      this.notify('err', `Export failed: ${e}`);
+    } finally {
+      this.isWorkingRagBackup.set(false);
+    }
+  }
+
+  async importRagFromFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.isWorkingRagBackup.set(true);
+    try {
+      const text = await file.text();
+      const bundle = JSON.parse(text) as Record<string, unknown>;
+      const res = await this.api.restoreRagBackup({ bundle });
+      this.notify(
+        'ok',
+        `Restored ${res.novels_restored} novel(s), ${res.chapters_restored} chapter(s), ${res.chunks_restored} chunk(s) (skipped ${res.chapters_skipped} dupes).`
+      );
+      await Promise.allSettled([this.refreshLibrary(), this.refreshRagHistory()]);
+    } catch (e) {
+      this.notify('err', `Import failed: ${e}`);
+    } finally {
+      input.value = '';
+      this.isWorkingRagBackup.set(false);
+    }
+  }
+
+  async restoreRagFromSnapshot(backupName: string): Promise<void> {
+    this.isWorkingRagBackup.set(true);
+    try {
+      const res = await this.api.restoreRagBackup({ backup_name: backupName });
+      this.notify(
+        'ok',
+        `Restored '${backupName}': +${res.chapters_restored} ch, ${res.chunks_restored} chunks (${res.chapters_skipped} skipped).`
+      );
+      await Promise.allSettled([this.refreshLibrary(), this.refreshRagHistory()]);
+    } catch (e) {
+      this.notify('err', `Restore failed: ${e}`);
+    } finally {
+      this.isWorkingRagBackup.set(false);
+    }
+  }
+
+  async deleteNovelFromRag(novelId: string): Promise<void> {
+    try {
+      await this.api.deleteIngestedNovel(novelId);
+      this.notify('info', 'Removed novel and its indexed chunks from database.');
+      await Promise.allSettled([this.refreshLibrary(), this.refreshRagHistory()]);
+    } catch (e) {
+      this.notify('err', `Delete failed: ${e}`);
     }
   }
 

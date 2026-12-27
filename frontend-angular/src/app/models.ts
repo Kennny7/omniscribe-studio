@@ -37,6 +37,63 @@ export interface NativeLlmProbeResult {
   models: Array<{ name: string; size_gb: number }>;
 }
 
+export interface ServiceLogSnapshot {
+  kind: string;
+  path: string;
+  content: string;
+}
+
+export interface CrawlInspectResult {
+  ok: boolean;
+  url: string;
+  novel_id: string;
+  novel_title?: string;
+  error?: string;
+  trials_used: number;
+  total_chapters: number;
+  already_crawled: number;
+  new_chapters: number;
+  first_title?: string;
+  last_title?: string;
+  chapters_preview: Array<{
+    index: number;
+    title: string;
+    url: string;
+    already_crawled: boolean;
+  }>;
+}
+
+export interface RagFeedLogEntry {
+  log_id: string;
+  project_id: string;
+  novel_id?: string | null;
+  source_type: string;
+  source_ref?: string;
+  title: string;
+  items_added: number;
+  duplicates_skipped: number;
+  chunks_indexed: number;
+  genres: string[];
+  metadata_tags: string[];
+  notes?: string;
+  created_at?: string;
+}
+
+export interface RagBackupMeta {
+  name: string;
+  path: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface RagHistoryResponse {
+  total_novels: number;
+  total_chapters: number;
+  total_chunks: number;
+  db_path: string;
+  history: RagFeedLogEntry[];
+}
+
 export interface ParagraphBlock {
   paragraph_index: number;
   version: number;

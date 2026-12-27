@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -87,6 +89,133 @@ struct LlmProbeResult {
     provider: String,
     error: String,
     models: Vec<ProbedModel>,
+}
+
+#[derive(Serialize)]
+struct ServiceLogSnapshot {
+    kind: String,
+    path: String,
+    content: String,
+}
+
+fn logs_dir() -> PathBuf {
+    let base = app_docker_dir();
+    base.parent().unwrap_or(&base).join("logs")
+}
+
+fn service_log_path(kind: &str) -> PathBuf {
+    let name = if kind == "docker" {
+        "docker.log"
+    } else {
+        "backend.log"
+    };
+    logs_dir().join(name)
+}
+
+fn reset_log_file(kind: &str, header: &str) -> Result<PathBuf, String> {
+    let path = service_log_path(kind);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Could not create log dir: {e}"))?;
+    }
+    fs::write(&path, format!("{header}\n"))
+        .map_err(|e| format!("Could not initialize log file: {e}"))?;
+    Ok(path)
+}
+
+fn append_log_line(path: &Path, line: &str) {
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+fn spawn_streamed_to_log(kind: &str, header: String, mut cmd: Command) -> Result<PathBuf, String> {
+    let log_path = reset_log_file(kind, &header)?;
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| {
+            append_log_line(&log_path, &format!("[OMNISCRIBE] Spawn failed: {e}"));
+            format!("Failed to start process: {e}")
+        })?;
+
+    let writer_lock = Arc::new(Mutex::new(()));
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let p_out = log_path.clone();
+    let l_out = Arc::clone(&writer_lock);
+    let h_out = stdout.map(|s| {
+        thread::spawn(move || {
+            for line in BufReader::new(s).lines().map_while(Result::ok) {
+                if let Ok(_g) = l_out.lock() {
+                    append_log_line(&p_out, &line);
+                }
+            }
+        })
+    });
+    let p_err = log_path.clone();
+    let l_err = Arc::clone(&writer_lock);
+    let h_err = stderr.map(|s| {
+        thread::spawn(move || {
+            for line in BufReader::new(s).lines().map_while(Result::ok) {
+                if let Ok(_g) = l_err.lock() {
+                    append_log_line(&p_err, &line);
+                }
+            }
+        })
+    });
+
+    let p_wait = log_path.clone();
+    thread::spawn(move || {
+        let status = child.wait();
+        if let Some(h) = h_out {
+            let _ = h.join();
+        }
+        if let Some(h) = h_err {
+            let _ = h.join();
+        }
+        match status {
+            Ok(s) if s.success() => {
+                append_log_line(&p_wait, "[OMNISCRIBE] STATUS: DONE (exit 0)");
+            }
+            Ok(s) => {
+                append_log_line(
+                    &p_wait,
+                    &format!("[OMNISCRIBE] STATUS: FAILED (exit {:?})", s.code()),
+                );
+            }
+            Err(e) => {
+                append_log_line(&p_wait, &format!("[OMNISCRIBE] STATUS: ERROR ({e})"));
+            }
+        }
+    });
+
+    Ok(log_path)
+}
+
+#[tauri::command]
+fn read_service_log(kind: String) -> ServiceLogSnapshot {
+    let path = service_log_path(&kind);
+    let raw = fs::read_to_string(&path).unwrap_or_default();
+    let lines: Vec<&str> = raw.lines().collect();
+    let tail = if lines.len() > 220 {
+        lines[lines.len() - 220..].join("\n")
+    } else {
+        raw
+    };
+    ServiceLogSnapshot {
+        kind,
+        path: path.to_string_lossy().to_string(),
+        content: tail,
+    }
+}
+
+#[tauri::command]
+fn clear_service_log(kind: String) -> ActionResult {
+    let path = service_log_path(&kind);
+    if path.exists() {
+        let _ = fs::write(&path, "");
+    }
+    ActionResult::simple(true, "Log cleared.".to_string(), String::new())
 }
 
 #[tauri::command]
@@ -627,52 +756,40 @@ async fn start_docker_services(compose_dir: Option<String>) -> ActionResult {
 
         let (active_ports, reassigned) = resolve_and_write_compose_ports(&dir);
         let env_file = dir.join(".env.omniscribe-ports");
+        let port_note = if reassigned.is_empty() {
+            String::new()
+        } else {
+            format!(" Dynamic ports remapped: {}.", reassigned.join(", "))
+        };
+        let mut cmd = silent_command("docker");
+        cmd.args([
+            "compose",
+            "--env-file",
+            &env_file.to_string_lossy(),
+            "up",
+            "-d",
+        ])
+        .current_dir(&dir);
 
-        match silent_command("docker")
-            .args([
-                "compose",
-                "--env-file",
-                &env_file.to_string_lossy(),
-                "up",
-                "-d",
-            ])
-            .current_dir(&dir)
-            .output()
-        {
-            Ok(out) => {
-                let text = format!(
-                    "{}\n{}",
-                    String::from_utf8_lossy(&out.stdout),
-                    String::from_utf8_lossy(&out.stderr)
-                )
-                .trim()
-                .to_string();
-                let port_note = if reassigned.is_empty() {
-                    String::new()
-                } else {
-                    format!(" Dynamic ports remapped: {}.", reassigned.join(", "))
-                };
-                ActionResult {
-                    ok: out.status.success(),
-                    message: if out.status.success() {
-                        format!(
-                            "Docker services started using {}.{}",
-                            dir.display(),
-                            port_note
-                        )
-                    } else {
-                        "Docker Compose failed. Inspect the output below for image/port details.".to_string()
-                    },
-                    output: text,
-                    active_ports,
-                    compose_dir: dir.to_string_lossy().to_string(),
-                }
-            }
-            Err(e) => ActionResult::simple(
-                false,
-                format!("Failed to invoke docker: {e}"),
-                String::new(),
-            ),
+        let header = format!(
+            "[OMNISCRIBE] Running docker compose up -d in {}\n[OMNISCRIBE] Active ports: {:?}{}",
+            dir.display(),
+            active_ports,
+            port_note
+        );
+        match spawn_streamed_to_log("docker", header, cmd) {
+            Ok(_) => ActionResult {
+                ok: true,
+                message: format!(
+                    "Starting Docker services from {} (streaming live progress below).{}",
+                    dir.display(),
+                    port_note
+                ),
+                output: String::new(),
+                active_ports,
+                compose_dir: dir.to_string_lossy().to_string(),
+            },
+            Err(e) => ActionResult::simple(false, e, String::new()),
         }
     })
     .await
@@ -700,23 +817,17 @@ async fn stop_docker_services(compose_dir: Option<String>) -> ActionResult {
         if env_file.exists() {
             cmd.args(["--env-file", &env_file.to_string_lossy()]);
         }
-        match cmd.arg("down").current_dir(&dir).output() {
-            Ok(out) => ActionResult {
-                ok: out.status.success(),
-                message: if out.status.success() {
-                    "Docker services stopped.".to_string()
-                } else {
-                    "Failed to stop Docker services (is Docker Desktop running?).".to_string()
-                },
-                output: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        cmd.arg("down").current_dir(&dir);
+        let header = format!("[OMNISCRIBE] Running docker compose down in {}", dir.display());
+        match spawn_streamed_to_log("docker", header, cmd) {
+            Ok(_) => ActionResult {
+                ok: true,
+                message: "Stopping Docker services (streaming live output below).".to_string(),
+                output: String::new(),
                 active_ports: HashMap::new(),
                 compose_dir: dir.to_string_lossy().to_string(),
             },
-            Err(e) => ActionResult::simple(
-                false,
-                format!("Failed to invoke docker: {e}"),
-                String::new(),
-            ),
+            Err(e) => ActionResult::simple(false, e, String::new()),
         }
     })
     .await
@@ -798,34 +909,32 @@ async fn start_local_backend(project_dir: Option<String>) -> ActionResult {
                 String::new(),
             );
         };
-        match silent_command("uv")
-            .args([
-                "run",
-                "uvicorn",
-                "core_gateway.main:app",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "8000",
-            ])
-            .current_dir(&dir)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
+        let mut cmd = silent_command("uv");
+        cmd.args([
+            "run",
+            "uvicorn",
+            "core_gateway.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8000",
+        ])
+        .current_dir(&dir);
+
+        let header = format!(
+            "[OMNISCRIBE] Launching backend from {}\n[OMNISCRIBE] Command: uv run uvicorn core_gateway.main:app --host 127.0.0.1 --port 8000\n[OMNISCRIBE] First import takes ~15-25s (loading LiteLLM/FastAPI/SQLAlchemy)...",
+            dir.display()
+        );
+        match spawn_streamed_to_log("backend", header, cmd) {
             Ok(_) => ActionResult::simple(
                 true,
                 format!(
-                    "Starting backend gateway from {} (give it a few seconds to come online).",
+                    "Starting backend gateway from {} (first launch takes ~15-25s; live log below).",
                     dir.display()
                 ),
                 String::new(),
             ),
-            Err(e) => ActionResult::simple(
-                false,
-                format!("Failed to spawn backend: {e}"),
-                String::new(),
-            ),
+            Err(e) => ActionResult::simple(false, e, String::new()),
         }
     })
     .await
@@ -947,6 +1056,8 @@ pub fn run() {
             stop_docker_services,
             start_ollama_server,
             start_local_backend,
+            read_service_log,
+            clear_service_log,
             install_ollama,
             pull_ollama_model_cli
         ])

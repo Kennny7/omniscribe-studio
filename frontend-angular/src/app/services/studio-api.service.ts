@@ -3,6 +3,7 @@ import type {
   AgentInfo,
   AutomationMode,
   ChapterBackup,
+  CrawlInspectResult,
   CrawlJob,
   LibraryNovel,
   ModelRecommendation,
@@ -10,6 +11,8 @@ import type {
   OllamaProbeResult,
   ParagraphBlock,
   PlotDag,
+  RagBackupMeta,
+  RagHistoryResponse,
   RagHit,
   RuntimeSettings,
   ServiceHealthStatus,
@@ -194,10 +197,25 @@ export class StudioApiService {
     });
   }
 
+  inspectCrawlUrl(payload: {
+    project_id: string;
+    url: string;
+    use_firecrawl: boolean;
+    use_flaresolverr: boolean;
+  }): Promise<CrawlInspectResult> {
+    return this.request('/api/ingest/inspect-url', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, 45000);
+  }
+
   crawlNovelDag(payload: {
     project_id: string;
     url: string;
     max_chapters: number;
+    crawl_mode: 'count' | 'all' | 'range';
+    range_start?: number | null;
+    range_end?: number | null;
     use_firecrawl: boolean;
     use_flaresolverr: boolean;
     translate_if_raw: boolean;
@@ -266,6 +284,54 @@ export class StudioApiService {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  getRagHistory(projectId?: string): Promise<RagHistoryResponse> {
+    const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+    return this.request(`/api/rag/history${q}`, undefined, 8000);
+  }
+
+  listRagBackups(): Promise<{ backups_dir: string; backups: RagBackupMeta[] }> {
+    return this.request('/api/rag/backups', undefined, 8000);
+  }
+
+  createRagBackup(projectId?: string): Promise<{
+    name: string;
+    path: string;
+    size_bytes: number;
+    novels: number;
+    chapters: number;
+    chunks: number;
+  }> {
+    const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+    return this.request(`/api/rag/backup${q}`, { method: 'POST' }, 60000);
+  }
+
+  exportRagJson(projectId?: string): Promise<Record<string, unknown>> {
+    const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+    return this.request(`/api/rag/export${q}`, undefined, 60000);
+  }
+
+  restoreRagBackup(payload: {
+    backup_name?: string;
+    bundle?: Record<string, unknown>;
+  }): Promise<{
+    status: string;
+    novels_restored: number;
+    chapters_restored: number;
+    chapters_skipped: number;
+    chunks_restored: number;
+  }> {
+    return this.request('/api/rag/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, 60000);
+  }
+
+  deleteIngestedNovel(novelId: string): Promise<{ status: string; novel_id: string }> {
+    return this.request(`/api/rag/novel/${encodeURIComponent(novelId)}`, {
+      method: 'DELETE',
+    }, 15000);
   }
 
   listWorkspaceChapters(workspace_path: string): Promise<{

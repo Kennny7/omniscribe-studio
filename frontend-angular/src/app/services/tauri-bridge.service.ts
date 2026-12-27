@@ -4,6 +4,7 @@ import type {
   LlmServerType,
   NativeActionResult,
   NativeLlmProbeResult,
+  ServiceLogSnapshot,
 } from '../models';
 
 interface TauriGlobal {
@@ -139,6 +140,20 @@ export class TauriBridgeService {
       model: model.trim(),
       host: host?.trim() || null,
     });
+  }
+
+  async readServiceLog(kind: 'docker' | 'backend'): Promise<ServiceLogSnapshot> {
+    if (!this.isTauri) {
+      return { kind, path: '', content: '' };
+    }
+    return this.invoke<ServiceLogSnapshot>('read_service_log', { kind });
+  }
+
+  async clearServiceLog(kind: 'docker' | 'backend'): Promise<NativeActionResult> {
+    if (!this.isTauri) {
+      return { ok: true, message: 'No local desktop log.', output: '' };
+    }
+    return this.invoke<NativeActionResult>('clear_service_log', { kind });
   }
 
   async pickDirectory(title = 'Select Folder'): Promise<string | null> {

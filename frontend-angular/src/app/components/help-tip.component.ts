@@ -2,6 +2,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  computed,
   input,
   signal,
   viewChild,
@@ -11,8 +12,8 @@ let nextTipId = 0;
 
 /**
  * Accessible "?" circle toggletip using viewport-clamped fixed positioning.
- * Flips below the trigger when near the top of the screen (e.g. header bars)
- * and clamps horizontally so hints are never clipped by overflow containers or edges.
+ * Supports newline / bullet-point formatting with a scrollable max-height cap
+ * so long multi-point hints stay compact and never clip off-screen.
  */
 @Component({
   selector: 'app-help-tip',
@@ -49,7 +50,18 @@ let nextTipId = 0;
           (click)="$event.stopPropagation()"
         >
           <strong class="tip-title">{{ label() }}</strong>
-          <p class="tip-body">{{ text() }}</p>
+          <div class="tip-content">
+            @for (item of lines(); track $index) {
+              @if (item.bullet) {
+                <div class="tip-bullet-row">
+                  <span class="tip-dot" aria-hidden="true">•</span>
+                  <span>{{ item.text }}</span>
+                </div>
+              } @else {
+                <p class="tip-body">{{ item.text }}</p>
+              }
+            }
+          </div>
         </div>
       }
     </span>
@@ -91,12 +103,14 @@ let nextTipId = 0;
     .tip-bubble {
       position: fixed;
       max-width: calc(100vw - 24px);
-      padding: 0.65rem 0.82rem;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 0.65rem 0.85rem;
       border-radius: 8px;
       border: 1px solid var(--border-strong);
       background: var(--surface-elevated);
       color: var(--text-main);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
       z-index: 9999;
       font-size: 12px;
       line-height: 1.48;
@@ -106,17 +120,35 @@ let nextTipId = 0;
       white-space: normal;
       text-align: left;
       pointer-events: auto;
+      scrollbar-width: thin;
     }
     .tip-title {
       display: block;
-      margin-bottom: 0.25rem;
+      margin-bottom: 0.35rem;
       color: var(--accent);
       font-size: 11.5px;
       font-weight: 600;
     }
+    .tip-content {
+      display: flex;
+      flex-direction: column;
+      gap: 0.32rem;
+    }
     .tip-body {
       margin: 0;
       color: var(--text-muted);
+    }
+    .tip-bullet-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+      color: var(--text-muted);
+    }
+    .tip-dot {
+      color: var(--accent);
+      font-weight: 700;
+      line-height: 1.35;
+      flex-shrink: 0;
     }
   `,
 })
@@ -126,10 +158,22 @@ export class HelpTipComponent {
   readonly triggerBtn = viewChild<ElementRef<HTMLButtonElement>>('triggerBtn');
   readonly tipId = `help-tip-${++nextTipId}`;
 
-  readonly bubbleWidth = 290;
+  readonly bubbleWidth = 320;
   readonly isOpen = signal(false);
   readonly bubbleTop = signal(48);
   readonly bubbleLeft = signal(16);
+
+  readonly lines = computed(() =>
+    this.text()
+      .split('\n')
+      .map((raw) => raw.trim())
+      .filter(Boolean)
+      .map((line) =>
+        line.startsWith('- ') || line.startsWith('• ')
+          ? { bullet: true, text: line.slice(2).trim() }
+          : { bullet: false, text: line }
+      )
+  );
 
   private pinned = false;
   private hideTimer?: ReturnType<typeof setTimeout>;
@@ -141,12 +185,11 @@ export class HelpTipComponent {
     const margin = 12;
     const gap = 8;
     const width = Math.min(this.bubbleWidth, window.innerWidth - margin * 2);
-    const estHeight = 132;
+    const estHeight = Math.min(220, Math.max(96, this.lines().length * 32 + 48));
 
     let left = rect.left + rect.width / 2 - width / 2;
     left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
 
-    // Flip below trigger whenever there isn't enough room above (e.g. header bar).
     const preferBelow = rect.top < estHeight + margin + 12;
     let top = preferBelow ? rect.bottom + gap : rect.top - estHeight - gap;
     top = Math.max(margin, Math.min(top, window.innerHeight - estHeight - margin));
@@ -178,7 +221,7 @@ export class HelpTipComponent {
 
   hideHover(): void {
     if (this.pinned) return;
-    this.hideTimer = setTimeout(() => this.isOpen.set(false), 140);
+    this.hideTimer = setTimeout(() => this.isOpen.set(false), 180);
   }
 
   close(): void {

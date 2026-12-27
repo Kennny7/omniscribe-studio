@@ -164,6 +164,26 @@ class PlotDAGModel(Base):
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
 
+class RagFeedLogModel(Base):
+    """Tracks every novel/file/paste/restore event fed into the RAG & reference store."""
+
+    __tablename__ = "rag_feed_logs"
+
+    log_id = Column(String(64), primary_key=True, index=True)
+    project_id = Column(String(64), nullable=False, index=True)
+    novel_id = Column(String(128), nullable=True, index=True)
+    source_type = Column(String(32), nullable=False)  # web | file | paste | restore
+    source_ref = Column(String(1024), nullable=True)
+    title = Column(String(512), nullable=False)
+    items_added = Column(Integer, default=0)
+    duplicates_skipped = Column(Integer, default=0)
+    chunks_indexed = Column(Integer, default=0)
+    genres_json = Column(JSON, default=list)
+    metadata_tags_json = Column(JSON, default=list)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+
+
 # ---------------------------------------------------------------------------
 # In-Memory Local Event Hub (Zero-Docker Live Streaming Fallback)
 # ---------------------------------------------------------------------------
@@ -225,11 +245,14 @@ class EnterpriseDatabaseService:
         self.local_bus = LocalEventBus()
 
     async def initialize(self) -> None:
-        """Initializes all database engines with automatic zero-Docker failover."""
+        """Initializes all database engines with parallel optional-service checks and zero-Docker failover."""
         await self._init_relational_db()
-        await self._init_redis()
-        await self._init_neo4j()
-        await self._init_qdrant()
+        if not self.force_local_mode:
+            await asyncio.gather(
+                self._init_redis(),
+                self._init_neo4j(),
+                self._init_qdrant(),
+            )
 
     async def set_storage_mode(self, mode: str) -> dict[str, Any]:
         """Manually switch storage target between 'docker' and 'local'."""

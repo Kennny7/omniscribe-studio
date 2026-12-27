@@ -323,10 +323,15 @@
               </div>
               <p>Connect an LLM host, manage optional built-in Docker services, or jump straight into writing.</p>
             </div>
-            <button type="button" class="btn-secondary btn-sm" (click)="refreshAllStatus()" [disabled]="isCheckingEnv()">
-              <app-icon name="refresh" [size]="14" />
-              <span>{{ isCheckingEnv() ? 'Checking...' : 'Re-check Status' }}</span>
-            </button>
+            <div class="inline-row">
+              <button type="button" class="btn-secondary btn-sm" (click)="resetCachedPreferences()" title="Clear cached URLs and folder paths from local storage">
+                <span>Reset Cached Inputs</span>
+              </button>
+              <button type="button" class="btn-secondary btn-sm" (click)="refreshAllStatus()" [disabled]="isCheckingEnv()">
+                <app-icon name="refresh" [size]="14" />
+                <span>{{ isCheckingEnv() ? 'Checking...' : 'Re-check Status' }}</span>
+              </button>
+            </div>
           </section>
 
           <section class="home-status-strip" aria-label="Runtime status summary">
@@ -398,7 +403,7 @@
                   <span>LLM Server / API Endpoint</span>
                   <app-help-tip
                     label="URL Formats by Hosting Server"
-                    text="Ollama: http://localhost:11434 or http://your-server-host:11434 (omit /v1 — OmniScribe handles both). vLLM: http://your-server-host:8000/v1. LM Studio: http://localhost:1234/v1. llama.cpp server: http://your-server-host:8080/v1. Auto-Detect checks Ollama first, then OpenAI-compatible /v1/models."
+                    [text]="'Use one of these formats:\n• Ollama: http://localhost:11434 or http://your-server-host:11434 (omit /v1 — both are handled)\n• vLLM: http://your-server-host:8000/v1\n• LM Studio: http://localhost:1234/v1\n• llama.cpp server: http://your-server-host:8080/v1\n• OpenAI-Compatible API: https://api.example.com/v1 (set LLM_API_KEY in .env)\n• Auto-Detect checks Ollama (/api/tags) first, then OpenAI-compatible (/v1/models).'"
                   />
                 </h2>
                 <span class="status-pill" [class.pill-ok]="ollamaProbe()?.reachable" [class.pill-err]="ollamaProbe() && !ollamaProbe()?.reachable">
@@ -527,7 +532,7 @@
               <div class="card-footer-actions">
                 <button type="button" class="btn-primary btn-sm" (click)="startBackend()" [disabled]="isStartingBackend() || backendOnline()">
                   <app-icon name="play" [size]="13" />
-                  <span>{{ backendOnline() ? 'Running' : (isStartingBackend() ? 'Starting...' : 'Start Backend') }}</span>
+                  <span>{{ backendOnline() ? 'Running' : (isStartingBackend() ? ('Starting... ' + backendElapsedSec() + 's') : 'Start Backend') }}</span>
                 </button>
                 <button type="button" class="btn-secondary btn-sm" (click)="browseProjectDir()">
                   <app-icon name="folder" [size]="13" />
@@ -537,9 +542,21 @@
                   Copy Launch Script
                 </button>
               </div>
+
+              <div class="mini-terminal">
+                <div class="terminal-head">
+                  <span>Backend Startup Log</span>
+                  <div class="tab-actions">
+                    <button type="button" class="btn-micro" (click)="refreshServiceLog('backend')">Refresh</button>
+                    <button type="button" class="btn-micro" (click)="clearServiceLog('backend')">Clear</button>
+                    <button type="button" class="btn-micro" (click)="expandedLogKind.set('backend')">Expand</button>
+                  </div>
+                </div>
+                <pre class="terminal-body">{{ backendLogText() || 'No backend log yet. Click Start Backend to stream live startup output (first load takes ~15–25s).' }}</pre>
+              </div>
             </article>
 
-            <!-- Card 3: Docker Services (Optional — Built-in Compose + Dynamic Ports) -->
+            <!-- Card 3: Docker Services (Optional — Built-in Compose + Dynamic Ports + Live Log) -->
             <article class="panel-card home-card">
               <div class="panel-head">
                 <h2>
@@ -547,7 +564,7 @@
                   <span>Docker Services (Optional)</span>
                   <app-help-tip
                     label="Built-In Compose & Dynamic Ports"
-                    text="OmniScribe ships docker-compose.yml inside the desktop app — no repo folder required. If Docker Desktop is installed but closed, Start Docker Stack tries to launch it automatically. Any busy port (5432, 7474, 7687, 6333, 6379, 8191) is automatically remapped to the next free port."
+                    [text]="'• OmniScribe bundles docker-compose.yml inside the desktop app — no repo path required.\n• If Docker Desktop is closed, Start Docker Stack tries to launch it automatically.\n• Any busy host port (5432, 7474, 7687, 6333, 6379, 8191) is automatically remapped to a free port.\n• Leave stopped anytime to use zero-setup Local SQLite Lite Mode.'"
                   />
                 </h2>
                 <span class="status-pill" [class.pill-ok]="dockerStatusLabel() === 'Running'">
@@ -586,10 +603,22 @@
                 </div>
               }
 
+              <div class="mini-terminal mini-terminal-tall">
+                <div class="terminal-head">
+                  <span>Docker Service Log</span>
+                  <div class="tab-actions">
+                    <button type="button" class="btn-micro" (click)="refreshServiceLog('docker')">Refresh</button>
+                    <button type="button" class="btn-micro" (click)="clearServiceLog('docker')">Clear</button>
+                    <button type="button" class="btn-micro" (click)="expandedLogKind.set('docker')">Expand</button>
+                  </div>
+                </div>
+                <pre class="terminal-body">{{ dockerLogText() || 'Ready. Click Start Docker Stack to watch live image pulls, port mappings, and container startup here.' }}</pre>
+              </div>
+
               <div class="card-footer-actions">
                 <button type="button" class="btn-primary btn-sm" (click)="startDocker()" [disabled]="isRunningDockerAction()">
                   <app-icon name="play" [size]="13" />
-                  <span>{{ isRunningDockerAction() ? 'Starting...' : 'Start Docker Stack' }}</span>
+                  <span>{{ isRunningDockerAction() ? 'Running...' : 'Start Docker Stack' }}</span>
                 </button>
                 <button type="button" class="btn-secondary btn-sm" (click)="stopDocker()" [disabled]="isRunningDockerAction()">
                   <app-icon name="stop" [size]="13" />
@@ -770,10 +799,11 @@
       <!-- DYNAMIC CRAWLER & INGEST VIEW -->
       @if (activeView() === 'ingest') {
         <div class="editor-tabs">
-          <button type="button" class="tab" [class.active]="ingestTab() === 'crawl'" (click)="ingestTab.set('crawl')">Web Profile Crawler (DAG)</button>
-          <button type="button" class="tab" [class.active]="ingestTab() === 'file'" (click)="ingestTab.set('file')">EPUB / PDF / DOCX / Folder</button>
-          <button type="button" class="tab" [class.active]="ingestTab() === 'paste'" (click)="ingestTab.set('paste')">Raw Batch Paste</button>
-          <button type="button" class="tab" [class.active]="ingestTab() === 'rag'" (click)="ingestTab.set('rag')">Search Tagged RAG</button>
+          <button type="button" class="tab" [class.active]="ingestTab() === 'crawl'" (click)="ingestTab.set('crawl')">Web Crawler (DAG)</button>
+          <button type="button" class="tab" [class.active]="ingestTab() === 'file'" (click)="ingestTab.set('file')">EPUB / PDF / Folder</button>
+          <button type="button" class="tab" [class.active]="ingestTab() === 'paste'" (click)="ingestTab.set('paste')">Raw Paste</button>
+          <button type="button" class="tab" [class.active]="ingestTab() === 'rag'" (click)="ingestTab.set('rag')">Search RAG</button>
+          <button type="button" class="tab" [class.active]="ingestTab() === 'history'" (click)="ingestTab.set('history'); refreshRagHistory()">RAG History &amp; Backup</button>
         </div>
 
         <div class="canvas-scroll">
@@ -783,28 +813,85 @@
                 <h2>
                   Dynamic Novel Profile Crawler
                   <app-help-tip
-                    label="What Does Ingest / Crawl Do?"
-                    text="Give a novel profile or chapter URL (raw or translated). OmniScribe inspects the site structure, creates a DAG plan using your model, discovers chapters, skips any chapters already saved (so re-crawling 200 after 100 only adds 101-200), tags metadata (character_description, scenario, etc.), translates raws, and stops cleanly if a site blocks access."
+                    label="How Crawling Works"
+                    [text]="'• Step 1: Click Inspect URL First to discover total chapters and see which ones are already in your DB history.\n• Step 2: Choose Crawl Mode — All New, Range (e.g. Ch 101–200), or First N New.\n• Step 3: Duplicates are skipped automatically via URL, title, and SHA-256 content hashes.\n• Step 4: If Cloudflare or a CAPTCHA blocks access after bounded trials, crawling stops cleanly.'"
                   />
                 </h2>
               </div>
 
               <div class="form-grid">
-                <label class="full-span">
+                <div class="full-span">
                   <span class="field-label">Novel Profile / TOC / Chapter URL</span>
-                  <input
-                    type="url"
-                    class="text-input"
-                    [ngModel]="crawlUrl()"
-                    (ngModelChange)="crawlUrl.set($event)"
-                    placeholder="https://example-novel-site.com/book/12345.html"
-                  />
-                </label>
+                  <div class="inline-row">
+                    <input
+                      type="url"
+                      class="text-input flex-1"
+                      [ngModel]="crawlUrl()"
+                      (ngModelChange)="crawlUrl.set($event)"
+                      placeholder="https://example-novel-site.com/book/12345.html"
+                    />
+                    <button type="button" class="btn-secondary" (click)="runCrawlInspect()" [disabled]="isInspectingCrawl()">
+                      <app-icon name="refresh" [size]="14" />
+                      <span>{{ isInspectingCrawl() ? 'Inspecting...' : 'Inspect URL First' }}</span>
+                    </button>
+                  </div>
+                </div>
 
-                <label>
-                  <span class="field-label">Max New Chapters</span>
-                  <input type="number" class="text-input" min="1" max="500" [ngModel]="crawlMaxChapters()" (ngModelChange)="crawlMaxChapters.set($event)" />
-                </label>
+                @if (crawlInspect(); as info) {
+                  <div class="full-span inspect-summary" [class.inspect-err]="!info.ok">
+                    @if (info.ok) {
+                      <div class="card-top">
+                        <strong>{{ info.novel_title || info.url }}</strong>
+                        <span class="status-pill pill-ok">{{ info.total_chapters }} total found</span>
+                      </div>
+                      <div class="stats-strip mt-sm">
+                        <div><strong>{{ info.total_chapters }}</strong><span>Total Discovered</span></div>
+                        <div><strong>{{ info.already_crawled }}</strong><span>Already in History</span></div>
+                        <div><strong>{{ info.new_chapters }}</strong><span>New Available</span></div>
+                        <div><strong>{{ info.trials_used }}</strong><span>HTTP Trials</span></div>
+                      </div>
+                      @if (info.first_title || info.last_title) {
+                        <p class="muted-note">Range: {{ info.first_title }} → {{ info.last_title }}</p>
+                      }
+                    } @else {
+                      <div class="probe-error">Inspect failed: {{ info.error }}</div>
+                    }
+                  </div>
+                }
+
+                <div class="field-col">
+                  <span class="field-label">
+                    Crawl Mode
+                    <app-help-tip
+                      label="Choose How Many Chapters to Fetch"
+                      [text]="'• All New: crawl every chapter not already saved in DB history.\n• Chapter Range: pick an exact start–end slice (e.g. 50 to 120).\n• First N New: stop after fetching N brand-new chapters (skips duplicates automatically).'"
+                    />
+                  </span>
+                  <select class="text-input" [ngModel]="crawlMode()" (ngModelChange)="crawlMode.set($event)">
+                    <option value="all">Crawl All New Chapters</option>
+                    <option value="range">Chapter Range (From – To)</option>
+                    <option value="count">First N New Chapters</option>
+                  </select>
+
+                  @if (crawlMode() === 'count') {
+                    <label class="mt-sm">
+                      <span class="field-label">Number of New Chapters</span>
+                      <input type="number" class="text-input" min="1" max="2000" [ngModel]="crawlMaxChapters()" (ngModelChange)="crawlMaxChapters.set($event)" />
+                    </label>
+                  }
+                  @if (crawlMode() === 'range') {
+                    <div class="inline-row mt-sm">
+                      <label class="flex-1">
+                        <span class="field-label">From #</span>
+                        <input type="number" class="text-input" min="1" [ngModel]="crawlRangeStart()" (ngModelChange)="crawlRangeStart.set($event)" />
+                      </label>
+                      <label class="flex-1">
+                        <span class="field-label">To #</span>
+                        <input type="number" class="text-input" min="1" [ngModel]="crawlRangeEnd()" (ngModelChange)="crawlRangeEnd.set($event)" />
+                      </label>
+                    </div>
+                  }
+                </div>
 
                 <div class="checkbox-stack">
                   <label class="check-row">
@@ -973,6 +1060,98 @@
                     </div>
                     <p class="hit-text">{{ hit.text }}</p>
                   </div>
+                }
+              </div>
+            </section>
+          }
+          @if (ingestTab() === 'history') {
+            <section class="panel-card">
+              <div class="panel-head">
+                <h2>
+                  RAG Ingestion History &amp; Backups
+                  <app-help-tip
+                    label="Keep Your Knowledge Base Safe"
+                    [text]="'• Every web crawl, file ingest, paste batch, and backup restore is logged with date, counts, and metadata tags.\n• Create Snapshot saves a timestamped JSON archive inside data/rag_backups/.\n• Export JSON lets you save a portable backup anywhere outside the app before uninstalling or upgrading.\n• Import / Restore skips duplicate chapters automatically.'"
+                  />
+                </h2>
+                <div class="tab-actions">
+                  <button type="button" class="btn-secondary btn-sm" (click)="refreshRagHistory()">
+                    <app-icon name="refresh" [size]="13" />
+                    <span>Refresh</span>
+                  </button>
+                  <button type="button" class="btn-primary btn-sm" (click)="createRagSnapshot()" [disabled]="isWorkingRagBackup()">
+                    <app-icon name="save" [size]="13" />
+                    <span>Create Snapshot</span>
+                  </button>
+                  <button type="button" class="btn-secondary btn-sm" (click)="exportRagToFile()" [disabled]="isWorkingRagBackup()">
+                    <span>Export JSON</span>
+                  </button>
+                  <label class="btn-secondary btn-sm file-btn">
+                    <span>Import / Restore</span>
+                    <input type="file" accept=".json,application/json" (change)="importRagFromFile($event)" hidden />
+                  </label>
+                </div>
+              </div>
+
+              @if (ragHistory(); as rh) {
+                <div class="stats-strip">
+                  <div><strong>{{ rh.total_novels }}</strong><span>Novels Stored</span></div>
+                  <div><strong>{{ rh.total_chapters }}</strong><span>Chapters Stored</span></div>
+                  <div><strong>{{ rh.total_chunks }}</strong><span>RAG Chunks</span></div>
+                  <div><strong>{{ ragBackups().length }}</strong><span>Saved Backups</span></div>
+                </div>
+                <p class="muted-note">Active SQLite DB: <code>{{ rh.db_path }}</code></p>
+
+                <div class="sidebar-section-title mt-sm">Chronological Feed Log ({{ rh.history.length }})</div>
+                <div class="list-stack mt-sm">
+                  @for (entry of rh.history; track entry.log_id) {
+                    <div class="history-row">
+                      <div class="card-top">
+                        <div class="inline-row">
+                          <span class="meta-tag">{{ entry.source_type | uppercase }}</span>
+                          <strong>{{ entry.title }}</strong>
+                        </div>
+                        <div class="inline-row">
+                          <span class="muted-note">{{ entry.created_at | slice:0:19 }}</span>
+                          @if (entry.novel_id) {
+                            <button type="button" class="btn-micro" (click)="deleteNovelFromRag(entry.novel_id)">Remove Novel</button>
+                          }
+                        </div>
+                      </div>
+                      <div class="muted-note">
+                        +{{ entry.items_added }} added · {{ entry.duplicates_skipped }} duplicates skipped · {{ entry.chunks_indexed }} chunks indexed
+                        @if (entry.notes) { · {{ entry.notes }} }
+                      </div>
+                      @if (entry.metadata_tags.length > 0) {
+                        <div class="tag-row">
+                          @for (t of entry.metadata_tags; track t) {
+                            <span class="model-tag">{{ t }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  } @empty {
+                    <p class="empty-hint">Nothing fed into the RAG database yet. Crawl a novel, ingest a file, or paste notes to see history here.</p>
+                  }
+                </div>
+              } @else {
+                <p class="empty-hint">Start the Backend Gateway to view your RAG feed history and create or restore backups.</p>
+              }
+            </section>
+
+            <section class="panel-card">
+              <h3>Saved Snapshot Backups ({{ ragBackups().length }})</h3>
+              @if (ragBackupsDir()) {
+                <p class="muted-note">Backup folder: <code>{{ ragBackupsDir() }}</code></p>
+              }
+              <div class="backup-list mt-sm">
+                @for (b of ragBackups(); track b.name) {
+                  <div class="backup-row">
+                    <span>{{ b.name }} ({{ b.size_bytes }} B · {{ b.created_at | slice:0:19 }})</span>
+                    <button type="button" class="btn-micro" (click)="restoreRagFromSnapshot(b.name)" [disabled]="isWorkingRagBackup()">Restore</button>
+                  </div>
+                } @empty {
+                  <p class="empty-hint">No snapshots yet. Click Create Snapshot above before reinstalling or clearing data.</p>
                 }
               </div>
             </section>
@@ -1428,6 +1607,26 @@
       }
     </main>
   </div>
+
+  <!-- Expanded Log Modal (Docker / Backend Live Output) -->
+  @if (expandedLogKind(); as kind) {
+    <div class="log-modal-backdrop" (click)="expandedLogKind.set(null)" (keydown.escape)="expandedLogKind.set(null)">
+      <div class="log-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="terminal-head">
+          <strong>{{ kind === 'docker' ? 'Docker Compose Service Log' : 'Backend Gateway Startup Log' }}</strong>
+          <div class="tab-actions">
+            <button type="button" class="btn-micro" (click)="refreshServiceLog(kind)">Refresh</button>
+            <button type="button" class="btn-micro" (click)="clearServiceLog(kind)">Clear</button>
+            <button type="button" class="btn-primary btn-xs" (click)="expandedLogKind.set(null)">Close</button>
+          </div>
+        </div>
+        @if ((kind === 'docker' ? dockerLogPath() : backendLogPath()); as lp) {
+          <div class="log-path-line">File: <code>{{ lp }}</code></div>
+        }
+        <pre class="log-modal-body">{{ (kind === 'docker' ? dockerLogText() : backendLogText()) || 'No output recorded yet.' }}</pre>
+      </div>
+    </div>
+  }
 
   <!-- Bottom VS Code-style Status Bar -->
   <footer class="statusbar">

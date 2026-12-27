@@ -20,6 +20,7 @@ from shared_core.enterprise_database_service import (
     IngestedChapterModel,
     IngestedNovelModel,
     LoreChunkModel,
+    RagFeedLogModel,
     db_service,
 )
 from shared_core.model_registry import runtime_settings
@@ -338,11 +339,92 @@ class DynamicDAGCrawler:
         except Exception:
             return {}
 
+    async def inspect_novel_url(
+        self,
+        project_id: str,
+        url: str,
+        use_firecrawl: bool = True,
+        use_flaresolverr: bool = False,
+    ) -> dict[str, Any]:
+        """Inspects a profile/TOC URL first, reports total chapters, and flags ones already in DB history."""
+        domain = urlparse(url).netloc.lower()
+        novel_id = hashlib.sha1(f"{project_id}:{domain}:{url.split('?')[0].rstrip('/')}".encode()).hexdigest()[:16]
+        profile_html, err, trials = await self._fetch_page(
+            url, use_firecrawl=use_firecrawl, use_flaresolverr=use_flaresolverr
+        )
+        if err or not profile_html:
+            return {
+                "ok": False,
+                "url": url,
+                "novel_id": novel_id,
+                "error": err or "Unable to fetch profile page.",
+                "trials_used": trials,
+                "total_chapters": 0,
+                "already_crawled": 0,
+                "new_chapters": 0,
+                "chapters_preview": [],
+            }
+
+        profile = DomainSpecificExtractor.extract_profile_metadata(url, profile_html)
+        novel_title = str(profile.get("title") or domain)
+        links = DomainSpecificExtractor.discover_chapter_links(url, profile_html)
+        toc_url = profile.get("toc_url")
+        if isinstance(toc_url, str) and toc_url != url:
+            toc_html, toc_err, toc_trials = await self._fetch_page(
+                toc_url, use_firecrawl=use_firecrawl, use_flaresolverr=use_flaresolverr
+            )
+            trials += toc_trials
+            if toc_html and not toc_err:
+                toc_links = DomainSpecificExtractor.discover_chapter_links(toc_url, toc_html)
+                if len(toc_links) > len(links):
+                    links = toc_links
+
+        if not links:
+            _, sample_paras = DomainSpecificExtractor.extract_title_and_paragraphs(url, profile_html)
+            if len(sample_paras) >= 3:
+                links = [{"url": url, "title": novel_title}]
+
+        async with db_service.session() as session:
+            res = await session.execute(
+                select(IngestedChapterModel.chapter_url, IngestedChapterModel.novel_id, IngestedChapterModel.title).where(
+                    IngestedChapterModel.project_id == project_id
+                )
+            )
+            rows = res.all()
+            existing_urls = {r[0] for r in rows if r[0]}
+            existing_titles = {(r[1], r[2].strip().lower()) for r in rows if r[2]}
+
+        already_count = 0
+        preview: list[dict[str, Any]] = []
+        for idx, item in enumerate(links, start=1):
+            seen = item["url"] in existing_urls or (novel_id, item["title"].strip().lower()) in existing_titles
+            if seen:
+                already_count += 1
+            if idx <= 25 or idx > len(links) - 5:
+                preview.append({"index": idx, "title": item["title"], "url": item["url"], "already_crawled": seen})
+
+        return {
+            "ok": True,
+            "url": url,
+            "novel_id": novel_id,
+            "novel_title": novel_title,
+            "trials_used": trials,
+            "total_chapters": len(links),
+            "already_crawled": already_count,
+            "new_chapters": max(0, len(links) - already_count),
+            "first_title": links[0]["title"] if links else "",
+            "last_title": links[-1]["title"] if links else "",
+            "chapters_preview": preview,
+        }
+
     async def crawl_novel_dag(
         self,
         project_id: str,
         url: str,
         max_chapters: int = 20,
+        crawl_mode: str = "count",  # "count" | "all" | "range"
+        range_start: int | None = None,
+        range_end: int | None = None,
         use_firecrawl: bool = True,
         use_flaresolverr: bool = False,
         translate_if_raw: bool = True,
@@ -458,7 +540,7 @@ class DynamicDAGCrawler:
 
         await _set_node("discover_chapters", "done", f"Discovered {len(links)} candidate chapter(s)", 0.44)
 
-        # Node 4: Deduplicate against existing DB chapters (URL + normalized index/title)
+        # Node 4: Apply user selection (all / range / count) & deduplicate against DB history
         await _set_node("deduplicate_manifest", "running", "Checking DB for already-ingested chapters", 0.50)
         async with db_service.session() as session:
             res = await session.execute(
@@ -471,22 +553,32 @@ class DynamicDAGCrawler:
                 (r.novel_id, r.title.strip().lower()) for r in existing_rows if r.title
             }
 
+        mode = (crawl_mode or "count").strip().lower()
+        if mode == "range":
+            start_idx = max(1, int(range_start or 1))
+            end_idx = int(range_end or len(links))
+            if end_idx < start_idx:
+                start_idx, end_idx = end_idx, start_idx
+            candidate_links = links[start_idx - 1 : end_idx]
+        else:
+            candidate_links = links
+
         pending_links: list[dict[str, str]] = []
         skipped_dups = 0
-        for item in links:
+        for item in candidate_links:
             c_url = item["url"]
             c_title = item["title"].strip().lower()
             if c_url in existing_urls or (novel_id, c_title) in existing_titles:
                 skipped_dups += 1
                 continue
             pending_links.append(item)
-            if len(pending_links) >= max_chapters:
+            if mode == "count" and len(pending_links) >= max_chapters:
                 break
 
         await _set_node(
             "deduplicate_manifest",
             "done",
-            f"{len(pending_links)} new chapter(s) queued, {skipped_dups} duplicate(s) skipped",
+            f"Mode={mode} · {len(pending_links)} new chapter(s) queued, {skipped_dups} duplicate(s) skipped",
             0.56,
         )
 
@@ -671,6 +763,20 @@ class DynamicDAGCrawler:
                 job.failed_chapters = failed_chapters
                 job.updated_at = datetime.now(UTC)
 
+        await record_rag_feed_log(
+            project_id=project_id,
+            novel_id=novel_id,
+            source_type="web",
+            source_ref=url,
+            title=novel_title,
+            items_added=len(saved_chapters),
+            duplicates_skipped=skipped_dups,
+            chunks_indexed=chunks_indexed,
+            genres=sorted(all_genres) or ["fantasy"],
+            metadata_tags=sorted({t for ch in saved_chapters for t in (ch.get("metadata_tags") or [])}),
+            notes=f"Crawl mode: {mode} · discovered {len(links)} total chapter(s)",
+        )
+
         return {
             "job_id": job_id,
             "novel_id": novel_id,
@@ -732,6 +838,39 @@ class DynamicDAGCrawler:
             "failed_chapters": failed_chapters,
             "dag_nodes": dag_nodes,
         }
+
+
+async def record_rag_feed_log(
+    project_id: str,
+    novel_id: str | None,
+    source_type: str,
+    source_ref: str,
+    title: str,
+    items_added: int,
+    duplicates_skipped: int = 0,
+    chunks_indexed: int = 0,
+    genres: list[str] | None = None,
+    metadata_tags: list[str] | None = None,
+    notes: str = "",
+) -> None:
+    """Appends an immutable entry to rag_feed_logs so users always know what was fed and when."""
+    async with db_service.session() as session:
+        session.add(
+            RagFeedLogModel(
+                log_id=str(uuid.uuid4())[:12],
+                project_id=project_id,
+                novel_id=novel_id,
+                source_type=source_type,
+                source_ref=source_ref[:1024],
+                title=title[:512],
+                items_added=items_added,
+                duplicates_skipped=duplicates_skipped,
+                chunks_indexed=chunks_indexed,
+                genres_json=genres or [],
+                metadata_tags_json=metadata_tags or [],
+                notes=notes,
+            )
+        )
 
 
 async def index_chapters_to_rag(
@@ -936,6 +1075,20 @@ async def ingest_pasted_batch(
                 }
             ],
         )
+
+    await record_rag_feed_log(
+        project_id=project_id,
+        novel_id=novel_id,
+        source_type="paste",
+        source_ref="paste://batch",
+        title=title,
+        items_added=len(accepted_paras),
+        duplicates_skipped=skipped,
+        chunks_indexed=chunks_indexed,
+        genres=genres,
+        metadata_tags=meta_tags,
+        notes="Raw copy-paste batch ingestion",
+    )
 
     return {
         "novel_id": novel_id,
