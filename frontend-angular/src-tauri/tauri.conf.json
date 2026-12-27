@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "OmniScribe Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "ai.omniscribe.daoforge",
   "build": {
     "beforeDevCommand": "npm run start",
@@ -14,19 +14,21 @@
     "windows": [
       {
         "title": "OmniScribe Studio",
-        "width": 1520,
-        "height": 940,
-        "minWidth": 1080,
-        "minHeight": 700,
+        "width": 1200,
+        "height": 760,
+        "minWidth": 720,
+        "minHeight": 500,
         "resizable": true,
+        "maximizable": true,
+        "minimizable": true,
         "fullscreen": false,
         "decorations": true,
         "center": true,
-        "backgroundColor": "#1e1e1e"
+        "backgroundColor": "#14171f"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 ws://127.0.0.1:8000 ws://localhost:8000 http://*:11434 https:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline';"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: https://asset.localhost http://asset.localhost https:; font-src 'self' data:; connect-src 'self' http: https: ws: wss: ipc: http://ipc.localhost;"
     }
   },
   "bundle": {
@@ -40,6 +42,6 @@
     ],
     "category": "Productivity",
     "shortDescription": "Local-First Multi-Agent Novel Writing & Translation Studio",
-    "longDescription": "OmniScribe Studio helps authors ingest, translate, plan, write, and edit long-form novels across any Markdown or plain-text workspace using targeted local or LAN models."
+    "longDescription": "OmniScribe Studio helps authors ingest, translate, plan, write, and edit long-form novels across any Markdown or plain-text workspace using targeted local or custom API models."
   }
 }

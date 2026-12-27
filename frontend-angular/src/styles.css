@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark light;
 }
 
 :root:has(> head > meta[name='color-scheme'][content='dark']) {
@@ -18,8 +18,14 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  background-color: #14171f;
+  color: #e6ebf5;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+img {
+  max-width: 100%;
 }
 
 * {

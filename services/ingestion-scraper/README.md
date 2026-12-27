@@ -4,6 +4,6 @@ Multi-Format Novel Parser (EPUB, PDF, DOCX, MD, TXT), Deduplication Engine, and 
 
 ## Overview
 - Ingests local files preserving chapter hierarchies and metadata.
-- Integrated site adapters for Twkan, 69shuba, WTR-Lab, OpenNovel, and Project Gutenberg.
-- FlareSolverr proxy connectivity for automated Cloudflare protection bypass.
+- Dynamic profile-to-TOC DAG crawler combining universal text-container heuristics with modular site selector hints.
+- Supports optional user-configured extraction services and stops cleanly when anti-bot challenges block access.
 - SHA-256 fingerprinting for semantic deduplication.

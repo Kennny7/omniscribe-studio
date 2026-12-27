@@ -1,28 +1,11 @@
 <div class="workbench" [class]="resolvedThemeClass()">
 
-  @if (isBooting()) {
-    <div class="splash-overlay" role="status" aria-live="polite">
-      <div class="splash-panel">
-        <div class="splash-emblem">
-          <div class="orbit-ring"></div>
-          <img src="omniscribe-logo.svg" alt="OmniScribe Studio" class="splash-logo" />
-        </div>
-        <h1 class="splash-title">OmniScribe Studio</h1>
-        <p class="splash-subtitle">LOCAL-FIRST MULTI-AGENT LITERARY IDE · v0.2.0</p>
-        <div class="splash-track">
-          <div class="splash-bar" [style.width.%]="bootProgress()"></div>
-        </div>
-        <span class="splash-status">{{ bootStatusText() }}</span>
-      </div>
-    </div>
-  }
-
   <!-- Top Compact Command Titlebar -->
   <header class="titlebar">
     <div class="titlebar-brand">
-      <img src="omniscribe-logo.svg" alt="" class="titlebar-logo" />
+      <img src="app-icon.png" alt="OmniScribe Studio" width="20" height="20" class="titlebar-logo" />
       <span class="titlebar-name">OmniScribe Studio</span>
-      <span class="version-chip">v0.2.0</span>
+      <span class="version-chip">v{{ appVersion }}</span>
     </div>
 
     <div class="titlebar-center">
@@ -122,6 +105,9 @@
 
     <!-- Left Activity Bar -->
     <nav class="activity-bar" aria-label="Primary studio navigation">
+      <button type="button" class="activity-btn" [class.active]="activeView() === 'home'" (click)="selectView('home')" title="Home &amp; Setup">
+        <app-icon name="home" [size]="20" />
+      </button>
       <button type="button" class="activity-btn" [class.active]="activeView() === 'explorer'" (click)="selectView('explorer')" title="Manuscript Workspace">
         <app-icon name="files" [size]="20" />
       </button>
@@ -143,8 +129,8 @@
       </button>
     </nav>
 
-    <!-- Collapsible Contextual Sidebar -->
-    @if (isSidebarOpen()) {
+    <!-- Collapsible Contextual Sidebar (hidden on Home launchpad) -->
+    @if (showSidebar()) {
       <aside class="sidebar">
         <div class="sidebar-header">
           <span>{{ viewTitle() }}</span>
@@ -171,10 +157,15 @@
                   (ngModelChange)="workspacePath.set($event)"
                   placeholder="C:\Novels\MyBook"
                 />
-                <button type="button" class="btn-secondary btn-full" (click)="loadWorkspace()" [disabled]="isLoadingWorkspace()">
-                  <app-icon name="folder" [size]="14" />
-                  <span>{{ isLoadingWorkspace() ? 'Loading...' : 'Open Folder' }}</span>
-                </button>
+                <div class="inline-row">
+                  <button type="button" class="btn-secondary flex-1" (click)="browseNovelWorkspace(false)">
+                    <app-icon name="folder" [size]="14" />
+                    <span>Browse</span>
+                  </button>
+                  <button type="button" class="btn-primary flex-1" (click)="loadWorkspace()" [disabled]="isLoadingWorkspace()">
+                    <span>{{ isLoadingWorkspace() ? 'Loading...' : 'Open' }}</span>
+                  </button>
+                </div>
               </div>
               <div class="sidebar-meta">{{ workspaceAppHint() }}</div>
               <div class="list-stack">
@@ -304,6 +295,288 @@
 
     <!-- Main Editor Canvas -->
     <main class="editor-canvas">
+
+      <!-- HOME / GET STARTED LAUNCHPAD (Instant Frame-1 Interactive View) -->
+      @if (activeView() === 'home') {
+        <div class="canvas-scroll home-scroll">
+          <section class="home-hero">
+            <div class="home-brand">
+              <img src="app-icon.png" alt="OmniScribe Studio" width="44" height="44" class="home-logo" />
+              <div class="home-brand-copy">
+                <div class="home-title-row">
+                  <h1>OmniScribe Studio</h1>
+                  <span class="version-chip">v{{ appVersion }}</span>
+                </div>
+                <p>Local-first multi-agent novel workbench. Connect your LLM server, manage optional Docker services, or jump straight into writing.</p>
+              </div>
+            </div>
+            <button type="button" class="btn-secondary btn-sm" (click)="refreshAllStatus()" [disabled]="isCheckingEnv()">
+              <app-icon name="refresh" [size]="14" />
+              <span>{{ isCheckingEnv() ? 'Checking...' : 'Re-check Status' }}</span>
+            </button>
+          </section>
+
+          <section class="home-status-strip" aria-label="Runtime status summary">
+            <div class="env-pill">
+              <span class="dot" [class.dot-ok]="isDesktopApp()" [class.dot-idle]="!isDesktopApp()"></span>
+              <span class="env-key">Runtime</span>
+              <strong>{{ isDesktopApp() ? 'Desktop App' : 'Browser' }}</strong>
+            </div>
+            <div class="env-pill">
+              <span class="dot" [class.dot-ok]="backendOnline()" [class.dot-warn]="!backendOnline()"></span>
+              <span class="env-key">Gateway</span>
+              <strong>{{ backendOnline() ? 'Online' : 'Not Running' }}</strong>
+            </div>
+            <div class="env-pill">
+              <span
+                class="dot"
+                [class.dot-ok]="ollamaProbe()?.reachable"
+                [class.dot-err]="ollamaProbe() && !ollamaProbe()?.reachable"
+                [class.dot-idle]="!ollamaProbe()"
+              ></span>
+              <span class="env-key">LLM Host</span>
+              <strong>{{ llmStatusLabel() }}</strong>
+            </div>
+            <div class="env-pill">
+              <span
+                class="dot"
+                [class.dot-ok]="ollamaCli()?.cli_installed || envReport()?.ollama_installed"
+                [class.dot-warn]="ollamaCli() && !ollamaCli()?.cli_installed"
+                [class.dot-idle]="!ollamaCli() && !envReport()"
+              ></span>
+              <span class="env-key">Ollama CLI</span>
+              <strong>{{ ollamaStatusLabel() }}</strong>
+            </div>
+            <div class="env-pill">
+              <span
+                class="dot"
+                [class.dot-ok]="dockerStatusLabel() === 'Running'"
+                [class.dot-idle]="dockerStatusLabel() !== 'Running'"
+              ></span>
+              <span class="env-key">Docker</span>
+              <strong>{{ dockerStatusLabel() }}</strong>
+            </div>
+          </section>
+
+          @if (serviceActionMessage(); as msg) {
+            <section
+              class="home-callout"
+              [class.callout-ok]="msg.kind === 'ok'"
+              [class.callout-err]="msg.kind === 'err'"
+              role="status"
+            >
+              <div class="callout-head">
+                <strong>{{ msg.text }}</strong>
+                <button type="button" class="btn-micro" (click)="serviceActionMessage.set(null)">Dismiss</button>
+              </div>
+              @if (msg.output) {
+                <pre class="callout-output">{{ msg.output }}</pre>
+              }
+            </section>
+          }
+
+          <div class="home-grid">
+            <!-- Card 1: LLM Server / IP / API Endpoint -->
+            <article class="panel-card home-card">
+              <div class="panel-head">
+                <h2>
+                  <app-icon name="plug" [size]="16" />
+                  <span>LLM Server / API Endpoint</span>
+                </h2>
+                <span class="status-pill" [class.pill-ok]="ollamaProbe()?.reachable" [class.pill-err]="ollamaProbe() && !ollamaProbe()?.reachable">
+                  {{ ollamaProbe()?.reachable ? 'Connected' : (ollamaProbe() ? 'Unreachable' : 'Ready') }}
+                </span>
+              </div>
+              <p class="home-desc">
+                Enter your local Ollama URL, custom server IP (e.g. <code>http://host:11434</code>), or OpenAI-compatible API base URL. Works directly in the desktop app even before starting the Python gateway.
+              </p>
+              <label class="field-label" for="home-llm-url">Server IP or Endpoint URL</label>
+              <div class="inline-row">
+                <input
+                  id="home-llm-url"
+                  type="text"
+                  class="text-input flex-1"
+                  [ngModel]="runtimeSettings().ollama_base_url"
+                  (ngModelChange)="updateSettingField('ollama_base_url', $event)"
+                  placeholder="http://localhost:11434"
+                />
+                <button type="button" class="btn-primary" (click)="probeOllama()" [disabled]="isProbingOllama()">
+                  <app-icon name="refresh" [size]="14" />
+                  <span>{{ isProbingOllama() ? 'Testing...' : 'Test' }}</span>
+                </button>
+              </div>
+
+              @if (ollamaProbe(); as probe) {
+                @if (probe.reachable) {
+                  <div class="probe-summary">
+                    <span>{{ lastProbeProvider() || 'ollama' }} · {{ probe.latency_ms }} ms · {{ probe.models.length }} model(s) detected</span>
+                    @if (probe.models.length > 0) {
+                      <div class="tag-row">
+                        @for (m of probe.models.slice(0, 5); track m.name) {
+                          <span class="model-tag">{{ m.name }}</span>
+                        }
+                        @if (probe.models.length > 5) {
+                          <span class="model-tag">+{{ probe.models.length - 5 }} more</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="probe-error">{{ probe.error || 'Could not reach server. Verify IP, port, and firewall.' }}</div>
+                }
+              }
+
+              <div class="card-footer-actions">
+                @if (!(ollamaCli()?.cli_installed || envReport()?.ollama_installed)) {
+                  <button type="button" class="btn-secondary btn-sm" (click)="installOllama()" [disabled]="isInstallingOllama()">
+                    <span>{{ isInstallingOllama() ? 'Installing...' : 'Install Ollama' }}</span>
+                  </button>
+                }
+                <button type="button" class="btn-secondary btn-sm" (click)="goToView('models')">
+                  <span>Models &amp; Auto-Select</span>
+                  <app-icon name="arrow-right" [size]="13" />
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 2: Backend Gateway Service -->
+            <article class="panel-card home-card">
+              <div class="panel-head">
+                <h2>
+                  <app-icon name="server" [size]="16" />
+                  <span>Backend Gateway Service</span>
+                </h2>
+                <span class="status-pill" [class.pill-ok]="backendOnline()" [class.pill-err]="!backendOnline()">
+                  {{ backendOnline() ? 'Online' : 'Offline' }}
+                </span>
+              </div>
+              <p class="home-desc">
+                Powers dynamic web crawling, EPUB/PDF parsing, Plotline DAG generation, AI council agents, and automatic Zettlr backups. Uses local SQLite Lite with zero Docker needed.
+              </p>
+              <label class="field-label" for="home-gateway-url">Gateway URL</label>
+              <div class="inline-row">
+                <input
+                  id="home-gateway-url"
+                  type="text"
+                  class="text-input flex-1"
+                  [ngModel]="gatewayUrl()"
+                  (ngModelChange)="gatewayUrl.set($event)"
+                  placeholder="http://127.0.0.1:8000"
+                />
+                <button type="button" class="btn-secondary" (click)="applyGatewayUrl()">Connect</button>
+              </div>
+              <div class="card-footer-actions">
+                <button type="button" class="btn-primary btn-sm" (click)="startBackend()" [disabled]="isStartingBackend() || backendOnline()">
+                  <app-icon name="play" [size]="13" />
+                  <span>{{ backendOnline() ? 'Running' : (isStartingBackend() ? 'Starting...' : 'Start Backend') }}</span>
+                </button>
+                <button type="button" class="btn-secondary btn-sm" (click)="browseProjectDir()">
+                  <app-icon name="folder" [size]="13" />
+                  <span>Select Repo Folder</span>
+                </button>
+                <button type="button" class="btn-micro" (click)="copyText('scripts\\launch_desktop.bat', 'Launch command')">
+                  Copy Launch Script
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 3: Docker Services (Optional) -->
+            <article class="panel-card home-card">
+              <div class="panel-head">
+                <h2>
+                  <app-icon name="docker" [size]="16" />
+                  <span>Docker Services (Optional)</span>
+                </h2>
+                <span class="status-pill" [class.pill-ok]="dockerStatusLabel() === 'Running'">
+                  {{ dockerStatusLabel() }}
+                </span>
+              </div>
+              <p class="home-desc">
+                Optional PostgreSQL, Neo4j, Qdrant, Redis, and FlareSolverr stack. Leave stopped to run smoothly in <strong>Local SQLite Lite Mode</strong>.
+              </p>
+              <label class="field-label" for="home-project-dir">Project Folder (with <code>docker-compose.yml</code>)</label>
+              <div class="inline-row">
+                <input
+                  id="home-project-dir"
+                  type="text"
+                  class="text-input flex-1"
+                  [ngModel]="projectDir()"
+                  (ngModelChange)="setProjectDir($event)"
+                  placeholder="Select folder containing docker-compose.yml"
+                />
+                <button type="button" class="btn-secondary" (click)="browseProjectDir()">
+                  <app-icon name="folder" [size]="14" />
+                  <span>Browse</span>
+                </button>
+              </div>
+              <div class="card-footer-actions">
+                <button type="button" class="btn-primary btn-sm" (click)="startDocker()" [disabled]="isRunningDockerAction()">
+                  <app-icon name="play" [size]="13" />
+                  <span>{{ isRunningDockerAction() ? 'Working...' : 'Start Docker Stack' }}</span>
+                </button>
+                <button type="button" class="btn-secondary btn-sm" (click)="stopDocker()" [disabled]="isRunningDockerAction()">
+                  <app-icon name="stop" [size]="13" />
+                  <span>Stop Docker</span>
+                </button>
+              </div>
+            </article>
+
+            <!-- Card 4: Quick Start Actions -->
+            <article class="panel-card home-card">
+              <div class="panel-head">
+                <h2>
+                  <app-icon name="spark" [size]="16" />
+                  <span>Quick Start</span>
+                </h2>
+              </div>
+              <div class="quick-grid">
+                <button type="button" class="quick-tile" (click)="browseNovelWorkspace(true)">
+                  <app-icon name="folder" [size]="17" />
+                  <div>
+                    <strong>Open Novel Folder</strong>
+                    <span>Zettlr, Obsidian, or MD chapters</span>
+                  </div>
+                </button>
+                <button type="button" class="quick-tile" (click)="goToView('ingest')">
+                  <app-icon name="crawl" [size]="17" />
+                  <div>
+                    <strong>Dynamic Crawler</strong>
+                    <span>URL DAG, EPUB/PDF, raw paste</span>
+                  </div>
+                </button>
+                <button type="button" class="quick-tile" (click)="goToView('plot')">
+                  <app-icon name="dag" [size]="17" />
+                  <div>
+                    <strong>Plotline DAGs</strong>
+                    <span>10–500 chapter arc planning</span>
+                  </div>
+                </button>
+                <button type="button" class="quick-tile" (click)="goToView('council')">
+                  <app-icon name="chat" [size]="17" />
+                  <div>
+                    <strong>AI Writer Council</strong>
+                    <span>6 agents with RL Trait DNA</span>
+                  </div>
+                </button>
+                <button type="button" class="quick-tile" (click)="goToView('models')">
+                  <app-icon name="server" [size]="17" />
+                  <div>
+                    <strong>Models &amp; Embedders</strong>
+                    <span>16 curated weights &amp; auto-pick</span>
+                  </div>
+                </button>
+                <button type="button" class="quick-tile" (click)="goToView('guide')">
+                  <app-icon name="guide" [size]="17" />
+                  <div>
+                    <strong>Studio Guide</strong>
+                    <span>Setup walkthrough &amp; tips</span>
+                  </div>
+                </button>
+              </div>
+            </article>
+          </div>
+        </div>
+      }
 
       <!-- EXPLORER / MANUSCRIPT EDITOR VIEW -->
       @if (activeView() === 'explorer') {
@@ -1016,7 +1289,7 @@
         <div class="canvas-scroll guide-doc">
           <section id="guide-launch" class="panel-card">
             <h2>1. One-Click Desktop Launch</h2>
-            <p>Download the Windows installer (<code>.exe</code> / <code>.msi</code>) from GitHub Releases <code>v0.2.0</code>, or double-click <code>scripts/launch_desktop.bat</code> inside the repository. Docker is completely optional—OmniScribe runs out of the box using Local SQLite Lite storage, a local vector fallback, and an in-memory event stream.</p>
+            <p>Download the Windows installer (<code>.exe</code> / <code>.msi</code>) from GitHub Releases <code>v{{ appVersion }}</code>, or double-click <code>scripts/launch_desktop.bat</code> inside the repository. The app opens immediately to the <strong>Home &amp; Setup</strong> launchpad where you can enter any LLM server IP/URL, launch the optional Docker stack, start the local backend gateway, or pick a novel folder. Docker is completely optional—OmniScribe runs out of the box using Local SQLite Lite storage.</p>
           </section>
 
           <section id="guide-models" class="panel-card">

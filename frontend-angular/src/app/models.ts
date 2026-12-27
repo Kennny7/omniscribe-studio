@@ -1,8 +1,36 @@
 export type StudioTheme = 'theme-dark' | 'theme-light' | 'theme-grey' | 'system';
-export type ActivityView = 'explorer' | 'ingest' | 'plot' | 'council' | 'models' | 'guide';
+export type ActivityView = 'home' | 'explorer' | 'ingest' | 'plot' | 'council' | 'models' | 'guide';
 export type StyleMode = 'none' | 'inspired' | 'structural_mimic';
 export type AutomationMode = 'ask' | 'default' | 'turbo';
 export type RamTier = '8gb' | '16_32gb';
+
+export interface EnvironmentReport {
+  os: string;
+  app_version: string;
+  ollama_installed: boolean;
+  ollama_version: string;
+  docker_installed: boolean;
+  docker_running: boolean;
+  uv_installed: boolean;
+  backend_online: boolean;
+  curl_available: boolean;
+  detected_compose_dir: string;
+}
+
+export interface NativeActionResult {
+  ok: boolean;
+  message: string;
+  output: string;
+}
+
+export interface NativeLlmProbeResult {
+  reachable: boolean;
+  url: string;
+  latency_ms: number;
+  provider: string;
+  error: string;
+  models: Array<{ name: string; size_gb: number }>;
+}
 
 export interface ParagraphBlock {
   paragraph_index: number;

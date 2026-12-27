@@ -278,7 +278,7 @@ class SwarmOrchestrator:
             return (
                 f"[{agent.agent_name} — Model Offline ({model_id.removeprefix('openai/')})]: "
                 f"Could not reach Ollama at {runtime_settings.ollama_url}. "
-                "Open Models & Connections in the sidebar to connect your local or same-Wi-Fi host."
+                "Open Home & Setup or Models & Connections to connect your local Ollama or custom API endpoint."
             )
 
     async def _broadcast_chat_event(

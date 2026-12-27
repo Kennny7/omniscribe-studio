@@ -4,7 +4,7 @@
 
   <br />
 
-  [![Release v0.2.0](https://img.shields.io/badge/Release-v0.2.0-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.2.0)
+  [![Release v0.3.0](https://img.shields.io/badge/Release-v0.3.0-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.3.0)
   [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
   [![uv Workspace](https://img.shields.io/badge/uv-Workspace-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](https://docs.astral.sh/uv/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -88,7 +88,8 @@ Standard general-purpose chatbots fall short when writing multi-volume novels: t
   <img src="docs/assets/ui-preview.svg" alt="OmniScribe Studio VS Code-Style Desktop Workbench" width="100%" />
 </div>
 
-- **VS Code-Style Navigation:** Left Activity Bar switching between **Manuscript Workspace**, **Dynamic Crawler & Ingest**, **Plotline DAG Designer**, **AI Writer Council**, **Models & Connections**, and the built-in **Studio Guide**.
+- **Instant Home & Setup Launchpad:** Opens immediately (no blocking splash screen) in a resizable `1200×760` window (`min 720×500`) with direct controls to test any LLM server IP or OpenAI-compatible API endpoint, start/stop optional Docker Compose services, launch the local FastAPI gateway, install Ollama, and pick a novel folder natively.
+- **VS Code-Style Navigation:** Left Activity Bar switching between **Home & Setup**, **Manuscript Workspace**, **Dynamic Crawler & Ingest**, **Plotline DAG Designer**, **AI Writer Council**, **Models & Connections**, and the built-in **Studio Guide**.
 - **Themes:** Dark Obsidian, Warm Parchment Light, Neutral Grey Studio, and OS-aware Auto mode.
 - **Contextual Help (`?`):** Inline question-mark-in-circle toggletips beside every major control explaining what the option does in plain language.
 - **Non-Blocking Parallel Chat & Live Telemetry Drawer:** Keep typing and dispatching tasks while multiple agents collaborate asynchronously and crawl/plot/translation/pull logs stream live.
@@ -142,7 +143,7 @@ flowchart TD
 ## One-Click Desktop Start
 
 ### Option A: Packaged Desktop Installer (Recommended for Non-Technical Users)
-1. Download the `v0.2.0` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.2.0):
+1. Download the `v0.3.0` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.3.0):
    - **Windows:** `.exe` (NSIS) or `.msi`
    - **Linux:** `.AppImage` or `.deb`
    - **macOS:** `.dmg`
@@ -347,7 +348,7 @@ omniscribe-studio/
 │   └── release.yml                            # Multi-OS Tauri desktop release (.exe/.msi/.AppImage/.dmg)
 ├── .env.example                               # Clean configuration template (no secrets)
 ├── docker-compose.yml                         # Optional Postgres, Neo4j, Qdrant, Redis, FlareSolverr
-├── pyproject.toml                             # Root uv workspace (v0.2.0)
+├── pyproject.toml                             # Root uv workspace (v0.3.0)
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── CONTRIBUTING.md
@@ -359,7 +360,9 @@ omniscribe-studio/
 ├── frontend-angular/                          # Angular 22 + Tauri 2 desktop workbench
 │   ├── src/app/
 │   │   ├── components/                        # Accessible ? toggletip & monochrome SVG icons
-│   │   ├── services/studio-api.service.ts
+│   │   ├── services/
+│   │   │   ├── studio-api.service.ts
+│   │   │   └── tauri-bridge.service.ts        # Native desktop controls (Docker, Ollama, probe, picker)
 │   │   ├── models.ts
 │   │   └── app.component.{ts,html,css}
 │   └── src-tauri/                             # Tauri 2 Rust shell, capabilities & multi-size icons
@@ -373,7 +376,7 @@ omniscribe-studio/
 │   ├── shared-core/
 │   └── translation-pipeline/
 └── tests/
-    └── test_omniscribe_core.py                # 12 unit & integration tests
+    └── test_omniscribe_core.py                # 13 unit & integration tests
 ```
 
 </details>
@@ -386,9 +389,9 @@ omniscribe-studio/
 | --- | --- | --- |
 | **Health & Settings** | `GET /api/health` | Storage status, active Ollama URL, targeted model slots, app version. |
 | | `POST /api/settings/storage-mode` | Switch between `local` (SQLite Lite) and `docker`. |
-| | `GET` / `POST /api/settings/runtime` | Read or persist LAN host, RAM tier, model slots, Firecrawl URL, defaults. |
-| **Models & LAN** | `GET /api/models/catalog` | Targeted censored/uncensored/translation/embedding model catalog. |
-| | `POST /api/models/probe` | Probe local or remote Wi-Fi Ollama host, latency, and installed models. |
+| | `GET` / `POST /api/settings/runtime` | Read or persist LLM endpoint, RAM tier, model slots, Firecrawl URL, defaults. |
+| **Models & Endpoints** | `GET /api/models/catalog` | Targeted censored/uncensored/translation/embedding model catalog. |
+| | `POST /api/models/probe` | Probe local Ollama or custom API endpoint, latency, and installed models. |
 | | `POST /api/models/pull` | Pull any Ollama tag on the configured host with live telemetry. |
 | **Ingestion & RAG** | `POST /api/ingest/crawl-dag` | Run dynamic profile-to-TOC crawl DAG with deduplication & tagging. |
 | | `GET /api/ingest/jobs` | List crawl jobs, node states, duplicate counts, and failure reasons. |

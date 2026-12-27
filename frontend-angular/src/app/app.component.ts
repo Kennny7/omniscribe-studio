@@ -10,6 +10,7 @@ import type {
   ChapterBackup,
   ChatMessage,
   CrawlJob,
+  EnvironmentReport,
   LibraryNovel,
   ModelRecommendation,
   OllamaCliStatus,
@@ -27,6 +28,7 @@ import type {
   WorkspaceChapterMeta,
 } from './models';
 import { StudioApiService } from './services/studio-api.service';
+import { TauriBridgeService } from './services/tauri-bridge.service';
 
 @Component({
   selector: 'app-root',
@@ -36,15 +38,25 @@ import { StudioApiService } from './services/studio-api.service';
 })
 export class AppComponent implements OnInit, OnDestroy {
   private readonly api = inject(StudioApiService);
+  private readonly tauri = inject(TauriBridgeService);
   private ws?: WebSocket;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private backendPollTimers: Array<ReturnType<typeof setTimeout>> = [];
 
-  // Boot Splash & Theme
-  readonly isBooting = signal(true);
-  readonly bootProgress = signal(18);
-  readonly bootStatusText = signal('Connecting to local studio gateway...');
+  // Runtime & Theme (instant render — zero blocking splash screen)
+  readonly appVersion = '0.3.0';
+  readonly isDesktopApp = signal(false);
+  readonly isCheckingEnv = signal(false);
+  readonly envReport = signal<EnvironmentReport | null>(null);
+  readonly projectDir = signal('');
+  readonly gatewayUrl = signal('http://127.0.0.1:8000');
+  readonly lastProbeProvider = signal('');
+  readonly isRunningDockerAction = signal(false);
+  readonly isStartingBackend = signal(false);
+  readonly serviceActionMessage = signal<{ kind: 'ok' | 'err' | 'info'; text: string; output?: string } | null>(null);
+
   readonly activeTheme = signal<StudioTheme>('theme-dark');
-  readonly activeView = signal<ActivityView>('explorer');
+  readonly activeView = signal<ActivityView>('home');
   readonly isSidebarOpen = signal(true);
   readonly isLogDrawerOpen = signal(false);
   readonly toastMessage = signal<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
@@ -209,7 +221,7 @@ export class AppComponent implements OnInit, OnDestroy {
       sender_id: 'director_alfred',
       sender_name: 'Director Alfred (Plot Architect)',
       content:
-        'OmniScribe Studio is ready. Use the left Activity Bar to open a Zettlr or Markdown novel folder, crawl or paste reference material (optional), design multi-hundred-chapter DAG plotlines, or configure a same-Wi-Fi Ollama host.',
+        'OmniScribe Studio is ready. Start on the Home launchpad to connect an LLM server or optional Docker stack, or use the left Activity Bar to open a Zettlr or Markdown novel folder, crawl or paste reference material (optional), and design multi-hundred-chapter DAG plotlines.',
       timestamp: 'Ready',
     },
   ]);
@@ -234,6 +246,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
   readonly viewTitle = computed(() => {
     switch (this.activeView()) {
+      case 'home':
+        return 'GET STARTED';
       case 'explorer':
         return 'MANUSCRIPT WORKSPACE';
       case 'ingest':
@@ -249,38 +263,301 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   });
 
+  readonly llmStatusLabel = computed(() => {
+    const probe = this.ollamaProbe();
+    if (!probe) return 'Not Checked';
+    return probe.reachable ? `Connected (${probe.models.length})` : 'Offline';
+  });
+
+  readonly dockerStatusLabel = computed(() => {
+    const env = this.envReport();
+    if (this.serviceHealth().storage_target === 'docker' && this.serviceHealth().services?.postgres?.connected) {
+      return 'Running';
+    }
+    if (!env) return this.isDesktopApp() ? 'Checking' : 'Optional';
+    if (!env.docker_installed) return 'Not Installed';
+    return env.docker_running ? 'Running' : 'Stopped';
+  });
+
+  readonly ollamaStatusLabel = computed(() => {
+    const cli = this.ollamaCli();
+    if (cli) return cli.cli_installed ? (cli.version || 'Installed') : 'Missing';
+    const env = this.envReport();
+    if (env) return env.ollama_installed ? (env.ollama_version || 'Installed') : 'Missing';
+    return this.isDesktopApp() ? 'Checking' : 'Unknown';
+  });
+
+  readonly showSidebar = computed(() => this.isSidebarOpen() && this.activeView() !== 'home');
+
   ngOnInit(): void {
+    this.isDesktopApp.set(this.tauri.isTauri);
     this.restoreThemePreference();
-    this.bootSequence();
+    this.restoreLocalPrefs();
+    void this.initializeInBackground();
   }
 
   ngOnDestroy(): void {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    for (const t of this.backendPollTimers) clearTimeout(t);
     this.ws?.close();
   }
 
-  private async bootSequence(): Promise<void> {
-    this.bootProgress.set(35);
-    this.bootStatusText.set('Checking SQLite Lite / Docker storage engines...');
-    await this.refreshHealthStatus();
+  private restoreLocalPrefs(): void {
+    try {
+      const savedGateway = localStorage.getItem('omniscribe-api-base');
+      if (savedGateway) {
+        this.gatewayUrl.set(savedGateway);
+        this.api.setApiBase(savedGateway);
+      }
+      const savedLlm = localStorage.getItem('omniscribe-llm-url');
+      if (savedLlm) {
+        this.runtimeSettings.update((curr) => ({ ...curr, ollama_base_url: savedLlm }));
+      }
+      const savedProjectDir = localStorage.getItem('omniscribe-project-dir');
+      if (savedProjectDir) {
+        this.projectDir.set(savedProjectDir);
+      }
+      const savedWorkspace = localStorage.getItem('omniscribe-workspace-path');
+      if (savedWorkspace) {
+        this.workspacePath.set(savedWorkspace);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
-    this.bootProgress.set(62);
-    this.bootStatusText.set('Loading targeted model registry & Ollama status...');
-    await Promise.allSettled([
-      this.loadRuntimeSettings(),
-      this.loadModelCatalog(),
-      this.refreshOllamaCliStatus(),
-      this.loadAgents(),
-      this.refreshLibrary(),
-      this.refreshCrawlJobs(),
-      this.refreshPlotDags(),
-    ]);
-    this.refreshRecommendation();
+  private saveLocalPref(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
-    this.connectWebSocketStreams();
-    this.bootProgress.set(100);
-    this.bootStatusText.set('Workspace ready.');
-    setTimeout(() => this.isBooting.set(false), 550);
+  private async initializeInBackground(): Promise<void> {
+    const tasks: Array<Promise<unknown>> = [this.refreshEnvironment()];
+    tasks.push(
+      this.refreshHealthStatus().then(async () => {
+        if (this.backendOnline()) {
+          await Promise.allSettled([
+            this.loadRuntimeSettings(),
+            this.loadModelCatalog(),
+            this.refreshOllamaCliStatus(),
+            this.loadAgents(),
+            this.refreshLibrary(),
+            this.refreshCrawlJobs(),
+            this.refreshPlotDags(),
+          ]);
+          this.refreshRecommendation();
+          this.connectWebSocketStreams();
+        }
+      })
+    );
+    await Promise.allSettled(tasks);
+  }
+
+  async refreshAllStatus(): Promise<void> {
+    this.api.setApiBase(this.gatewayUrl());
+    this.saveLocalPref('omniscribe-api-base', this.api.apiBase);
+    await Promise.allSettled([this.refreshEnvironment(), this.refreshHealthStatus()]);
+    if (this.backendOnline()) {
+      await Promise.allSettled([
+        this.loadRuntimeSettings(),
+        this.loadModelCatalog(),
+        this.refreshOllamaCliStatus(),
+        this.loadAgents(),
+        this.refreshLibrary(),
+        this.refreshCrawlJobs(),
+        this.refreshPlotDags(),
+      ]);
+      this.refreshRecommendation();
+      if (!this.ws || this.ws.readyState > WebSocket.OPEN) {
+        this.connectWebSocketStreams();
+      }
+      this.notify('ok', 'Status refreshed — backend gateway online.');
+    } else {
+      this.notify('info', 'Status refreshed. Backend gateway is offline (direct desktop controls remain active).');
+    }
+  }
+
+  async refreshEnvironment(): Promise<void> {
+    if (!this.tauri.isTauri) return;
+    this.isCheckingEnv.set(true);
+    try {
+      const report = await this.tauri.detectEnvironment(this.projectDir());
+      if (report) {
+        this.envReport.set(report);
+        if (!this.projectDir().trim() && report.detected_compose_dir) {
+          this.projectDir.set(report.detected_compose_dir);
+          this.saveLocalPref('omniscribe-project-dir', report.detected_compose_dir);
+        }
+        if (!this.ollamaCli()) {
+          this.ollamaCli.set({
+            cli_installed: report.ollama_installed,
+            version: report.ollama_version || null,
+            os: report.os,
+            can_auto_install: report.os === 'windows' || report.os === 'macos',
+            install_command: report.os === 'windows' ? 'winget install Ollama.Ollama' : 'brew install ollama',
+            download_url: 'https://ollama.com/download',
+          });
+        }
+      }
+    } catch {
+      // ignore detection error
+    } finally {
+      this.isCheckingEnv.set(false);
+    }
+  }
+
+  async applyGatewayUrl(): Promise<void> {
+    this.api.setApiBase(this.gatewayUrl());
+    this.gatewayUrl.set(this.api.apiBase);
+    this.saveLocalPref('omniscribe-api-base', this.api.apiBase);
+    await this.refreshAllStatus();
+  }
+
+  setProjectDir(path: string): void {
+    this.projectDir.set(path);
+    this.saveLocalPref('omniscribe-project-dir', path);
+  }
+
+  async browseProjectDir(): Promise<void> {
+    const picked = await this.tauri.pickDirectory('Select OmniScribe Studio Project Folder');
+    if (picked) {
+      this.setProjectDir(picked);
+      await this.refreshEnvironment();
+      this.notify('ok', `Selected project folder: ${picked}`);
+    } else if (!this.tauri.isTauri) {
+      this.notify('info', 'Paste the OmniScribe folder path containing docker-compose.yml or pyproject.toml.');
+    }
+  }
+
+  async browseNovelWorkspace(openExplorer = false): Promise<void> {
+    const picked = await this.tauri.pickDirectory('Select Novel / Manuscript Folder');
+    if (picked) {
+      this.workspacePath.set(picked);
+      this.saveLocalPref('omniscribe-workspace-path', picked);
+      if (openExplorer) {
+        this.activeView.set('explorer');
+        this.isSidebarOpen.set(true);
+      }
+      if (this.backendOnline()) {
+        await this.loadWorkspace();
+      } else {
+        this.notify('info', `Folder selected (${picked}). Start the Backend Gateway to load & back up chapters.`);
+      }
+    } else if (openExplorer) {
+      this.activeView.set('explorer');
+      this.isSidebarOpen.set(true);
+    }
+  }
+
+  async startDocker(): Promise<void> {
+    this.isRunningDockerAction.set(true);
+    this.serviceActionMessage.set({ kind: 'info', text: 'Starting Docker Compose services...' });
+    try {
+      const res = await this.tauri.startDockerServices(this.projectDir());
+      this.serviceActionMessage.set({
+        kind: res.ok ? 'ok' : 'err',
+        text: res.message,
+        output: res.output || undefined,
+      });
+      this.notify(res.ok ? 'ok' : 'err', res.message);
+      await this.refreshEnvironment();
+      if (res.ok && this.backendOnline()) {
+        await this.switchStorageTarget('docker');
+      }
+    } catch (e) {
+      this.serviceActionMessage.set({ kind: 'err', text: `Docker start error: ${e}` });
+      this.notify('err', `Docker start error: ${e}`);
+    } finally {
+      this.isRunningDockerAction.set(false);
+    }
+  }
+
+  async stopDocker(): Promise<void> {
+    this.isRunningDockerAction.set(true);
+    this.serviceActionMessage.set({ kind: 'info', text: 'Stopping Docker Compose services...' });
+    try {
+      const res = await this.tauri.stopDockerServices(this.projectDir());
+      this.serviceActionMessage.set({
+        kind: res.ok ? 'ok' : 'err',
+        text: res.message,
+        output: res.output || undefined,
+      });
+      this.notify(res.ok ? 'ok' : 'err', res.message);
+      await this.refreshEnvironment();
+      if (res.ok && this.backendOnline()) {
+        await this.switchStorageTarget('local');
+      }
+    } catch (e) {
+      this.serviceActionMessage.set({ kind: 'err', text: `Docker stop error: ${e}` });
+      this.notify('err', `Docker stop error: ${e}`);
+    } finally {
+      this.isRunningDockerAction.set(false);
+    }
+  }
+
+  async startBackend(): Promise<void> {
+    this.isStartingBackend.set(true);
+    this.serviceActionMessage.set({ kind: 'info', text: 'Launching local FastAPI gateway...' });
+    try {
+      const res = await this.tauri.startLocalBackend(this.projectDir());
+      this.serviceActionMessage.set({
+        kind: res.ok ? 'ok' : 'err',
+        text: res.message,
+        output: res.output || undefined,
+      });
+      this.notify(res.ok ? 'ok' : 'err', res.message);
+      if (res.ok) {
+        for (const t of this.backendPollTimers) clearTimeout(t);
+        this.backendPollTimers = [2000, 4500, 7500].map((delay) =>
+          setTimeout(async () => {
+            if (!this.backendOnline()) {
+              await this.refreshHealthStatus();
+              if (this.backendOnline()) {
+                await Promise.allSettled([
+                  this.loadRuntimeSettings(),
+                  this.loadModelCatalog(),
+                  this.refreshOllamaCliStatus(),
+                  this.loadAgents(),
+                  this.refreshLibrary(),
+                  this.refreshCrawlJobs(),
+                  this.refreshPlotDags(),
+                ]);
+                this.refreshRecommendation();
+                this.connectWebSocketStreams();
+                this.serviceActionMessage.set({
+                  kind: 'ok',
+                  text: 'Local backend gateway is online and ready.',
+                });
+              }
+            }
+          }, delay)
+        );
+      }
+    } catch (e) {
+      this.serviceActionMessage.set({ kind: 'err', text: `Backend launch error: ${e}` });
+      this.notify('err', `Backend launch error: ${e}`);
+    } finally {
+      this.isStartingBackend.set(false);
+    }
+  }
+
+  goToView(view: ActivityView): void {
+    this.activeView.set(view);
+    if (view !== 'home') {
+      this.isSidebarOpen.set(true);
+    }
+  }
+
+  async copyText(text: string, label = 'Command'): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.notify('ok', `${label} copied to clipboard.`);
+    } catch {
+      this.notify('info', text);
+    }
   }
 
   private restoreThemePreference(): void {
@@ -380,17 +657,24 @@ export class AppComponent implements OnInit, OnDestroy {
 
   async installOllama(): Promise<void> {
     this.isInstallingOllama.set(true);
-    this.isLogDrawerOpen.set(true);
     try {
-      const res = await this.api.installLocalOllama();
-      if (res.status === 'already_installed') {
-        this.notify('ok', 'Ollama is already installed.');
-      } else if (res.status === 'manual_required') {
-        this.notify('info', res.message || 'Download Ollama from https://ollama.com/download.');
+      if (this.backendOnline()) {
+        this.isLogDrawerOpen.set(true);
+        const res = await this.api.installLocalOllama();
+        if (res.status === 'already_installed') {
+          this.notify('ok', 'Ollama is already installed.');
+        } else if (res.status === 'manual_required') {
+          this.notify('info', res.message || 'Download Ollama from https://ollama.com/download.');
+        } else {
+          this.notify('info', 'Installing Ollama in background. Check Console Drawer for progress.');
+        }
+        await this.refreshOllamaCliStatus();
       } else {
-        this.notify('info', 'Installing Ollama in background. Check Console Drawer for progress.');
+        const res = await this.tauri.installOllama();
+        this.serviceActionMessage.set({ kind: res.ok ? 'ok' : 'err', text: res.message });
+        this.notify(res.ok ? 'ok' : 'err', res.message);
+        await this.refreshEnvironment();
       }
-      await this.refreshOllamaCliStatus();
     } catch (e) {
       this.notify('err', `Ollama install failed: ${e}`);
     } finally {
@@ -513,14 +797,39 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   async probeOllama(): Promise<void> {
+    const url = this.runtimeSettings().ollama_base_url.trim() || 'http://localhost:11434';
+    this.saveLocalPref('omniscribe-llm-url', url);
     this.isProbingOllama.set(true);
     try {
-      const res = await this.api.probeOllama(this.runtimeSettings().ollama_base_url);
-      this.ollamaProbe.set(res);
-      if (res.reachable) {
-        this.notify('ok', `Connected to ${res.url} (${res.latency_ms} ms, ${res.models.length} models).`);
+      if (this.backendOnline()) {
+        const res = await this.api.probeOllama(url);
+        this.ollamaProbe.set(res);
+        this.lastProbeProvider.set('ollama');
+        if (res.reachable) {
+          this.notify('ok', `Connected to ${res.url} (${res.latency_ms} ms, ${res.models.length} models).`);
+        } else {
+          this.notify('err', `Host unreachable: ${res.error}`);
+        }
       } else {
-        this.notify('err', `Host unreachable: ${res.error}`);
+        const nativeRes = await this.tauri.probeLlmEndpoint(url);
+        this.lastProbeProvider.set(nativeRes.provider);
+        this.ollamaProbe.set({
+          reachable: nativeRes.reachable,
+          url: nativeRes.url,
+          latency_ms: nativeRes.latency_ms,
+          error: nativeRes.error || undefined,
+          models: nativeRes.models,
+        });
+        if (nativeRes.reachable) {
+          this.runtimeSettings.update((curr) => ({ ...curr, ollama_base_url: nativeRes.url }));
+          this.saveLocalPref('omniscribe-llm-url', nativeRes.url);
+          this.notify(
+            'ok',
+            `Connected to ${nativeRes.url} via ${nativeRes.provider} (${nativeRes.latency_ms} ms, ${nativeRes.models.length} models).`
+          );
+        } else {
+          this.notify('err', `Host unreachable: ${nativeRes.error || 'Check URL/IP and confirm the server is running.'}`);
+        }
       }
     } catch (e) {
       this.notify('err', `Probe failed: ${e}`);
@@ -532,10 +841,16 @@ export class AppComponent implements OnInit, OnDestroy {
   async pullModel(modelName: string): Promise<void> {
     const target = modelName.trim();
     if (!target) return;
+    const host = this.runtimeSettings().ollama_base_url;
     try {
-      await this.api.pullOllamaModel(target, this.runtimeSettings().ollama_base_url);
-      this.isLogDrawerOpen.set(true);
-      this.notify('info', `Downloading '${target}' on ${this.runtimeSettings().ollama_base_url}...`);
+      if (this.backendOnline()) {
+        await this.api.pullOllamaModel(target, host);
+        this.isLogDrawerOpen.set(true);
+        this.notify('info', `Downloading '${target}' on ${host}...`);
+      } else {
+        const res = await this.tauri.pullOllamaModelCli(target, host);
+        this.notify(res.ok ? 'info' : 'err', res.message);
+      }
     } catch (e) {
       this.notify('err', `Pull failed: ${e}`);
     }
@@ -553,6 +868,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   updateSettingField<K extends keyof RuntimeSettings>(key: K, value: RuntimeSettings[K]): void {
     this.runtimeSettings.update((curr) => ({ ...curr, [key]: value }));
+    if (key === 'ollama_base_url' && typeof value === 'string') {
+      this.saveLocalPref('omniscribe-llm-url', value);
+    }
   }
 
   // --- WebSocket Multiplexer ---

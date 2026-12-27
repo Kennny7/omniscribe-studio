@@ -20,29 +20,60 @@ import type {
 
 @Injectable({ providedIn: 'root' })
 export class StudioApiService {
-  readonly apiBase = 'http://127.0.0.1:8000';
-  readonly wsUrl = 'ws://127.0.0.1:8000/ws/stream';
+  apiBase = 'http://127.0.0.1:8000';
 
-  private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await fetch(`${this.apiBase}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
-      ...init,
-    });
-    if (!res.ok) {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const body = await res.json();
-        detail = body.detail || detail;
-      } catch {
-        // ignore JSON parse errors
-      }
-      throw new Error(detail);
+  get wsUrl(): string {
+    const clean = this.apiBase.replace(/\/+$/, '');
+    if (clean.startsWith('https://')) {
+      return `wss://${clean.slice('https://'.length)}/ws/stream`;
     }
-    return (await res.json()) as T;
+    if (clean.startsWith('http://')) {
+      return `ws://${clean.slice('http://'.length)}/ws/stream`;
+    }
+    return `ws://${clean}/ws/stream`;
+  }
+
+  setApiBase(url: string): void {
+    const trimmed = url.trim().replace(/\/+$/, '');
+    if (!trimmed) {
+      this.apiBase = 'http://127.0.0.1:8000';
+      return;
+    }
+    this.apiBase = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  }
+
+  private async request<T>(path: string, init?: RequestInit, timeoutMs = 6000): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${this.apiBase}${path}`, {
+        headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+        ...init,
+        signal: init?.signal ?? controller.signal,
+      });
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const body = await res.json();
+          detail = body.detail || detail;
+        } catch {
+          // ignore JSON parse errors
+        }
+        throw new Error(detail);
+      }
+      return (await res.json()) as T;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   health(): Promise<ServiceHealthStatus> {
-    return this.request<ServiceHealthStatus>('/api/health');
+    return this.request<ServiceHealthStatus>('/api/health', undefined, 3000);
   }
 
   switchStorageMode(mode: 'docker' | 'local'): Promise<ServiceHealthStatus> {
@@ -82,29 +113,29 @@ export class StudioApiService {
     return this.request('/api/models/probe', {
       method: 'POST',
       body: JSON.stringify({ ollama_base_url }),
-    });
+    }, 15000);
   }
 
   pullOllamaModel(model: string, ollama_base_url?: string): Promise<{ status: string }> {
     return this.request('/api/models/pull', {
       method: 'POST',
       body: JSON.stringify({ model, ollama_base_url }),
-    });
+    }, 30000);
   }
 
   pullOllamaModelBatch(models: string[], ollama_base_url?: string): Promise<{ status: string; count: number }> {
     return this.request('/api/models/pull-batch', {
       method: 'POST',
       body: JSON.stringify({ models, ollama_base_url }),
-    });
+    }, 30000);
   }
 
   getOllamaCliStatus(): Promise<OllamaCliStatus> {
-    return this.request('/api/models/ollama-status');
+    return this.request('/api/models/ollama-status', undefined, 4000);
   }
 
   installLocalOllama(): Promise<{ status: string; message?: string; command?: string; download_url?: string }> {
-    return this.request('/api/models/ollama-install', { method: 'POST' });
+    return this.request('/api/models/ollama-install', { method: 'POST' }, 30000);
   }
 
   addCustomModel(payload: {
@@ -177,15 +208,15 @@ export class StudioApiService {
     return this.request('/api/ingest/crawl-dag', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   listCrawlJobs(projectId: string): Promise<CrawlJob[]> {
-    return this.request(`/api/ingest/jobs?project_id=${encodeURIComponent(projectId)}`);
+    return this.request(`/api/ingest/jobs?project_id=${encodeURIComponent(projectId)}`, undefined, 4000);
   }
 
   listLibrary(projectId: string): Promise<LibraryNovel[]> {
-    return this.request(`/api/ingest/library?project_id=${encodeURIComponent(projectId)}`);
+    return this.request(`/api/ingest/library?project_id=${encodeURIComponent(projectId)}`, undefined, 4000);
   }
 
   ingestDirectory(payload: {
@@ -199,7 +230,7 @@ export class StudioApiService {
     return this.request('/api/ingest/directory', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   ingestPaste(payload: {
@@ -221,7 +252,7 @@ export class StudioApiService {
     return this.request('/api/ingest/paste', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   queryRag(payload: {
@@ -246,7 +277,7 @@ export class StudioApiService {
     return this.request('/api/workspace/list', {
       method: 'POST',
       body: JSON.stringify({ workspace_path }),
-    });
+    }, 15000);
   }
 
   readWorkspaceChapter(
@@ -263,7 +294,7 @@ export class StudioApiService {
     return this.request('/api/workspace/read', {
       method: 'POST',
       body: JSON.stringify({ workspace_path, relative_path }),
-    });
+    }, 15000);
   }
 
   writeWorkspaceChapter(payload: {
@@ -275,7 +306,7 @@ export class StudioApiService {
     return this.request('/api/workspace/write', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 15000);
   }
 
   undoWorkspaceChapter(payload: {
@@ -291,7 +322,7 @@ export class StudioApiService {
     return this.request('/api/workspace/undo', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 15000);
   }
 
   summarizePlotTillNow(payload: {
@@ -306,7 +337,7 @@ export class StudioApiService {
     return this.request('/api/workspace/plot-till-now', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   polishChapter(payload: {
@@ -323,7 +354,7 @@ export class StudioApiService {
     return this.request('/api/editor/process-chapter', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   undoParagraph(payload: {
@@ -334,7 +365,7 @@ export class StudioApiService {
     return this.request('/api/editor/undo-paragraph', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 15000);
   }
 
   createPlotDag(payload: {
@@ -353,7 +384,7 @@ export class StudioApiService {
     return this.request('/api/plot/dag/create', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   executePlotDag(payload: {
@@ -365,18 +396,18 @@ export class StudioApiService {
     return this.request('/api/plot/dag/execute', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 
   selectPlotOption(dag_id: string, option_id: string): Promise<{ selected_option_id: string }> {
     return this.request('/api/plot/dag/select-option', {
       method: 'POST',
       body: JSON.stringify({ dag_id, option_id }),
-    });
+    }, 8000);
   }
 
   listPlotDags(projectId: string): Promise<PlotDag[]> {
-    return this.request(`/api/plot/dag/list?project_id=${encodeURIComponent(projectId)}`);
+    return this.request(`/api/plot/dag/list?project_id=${encodeURIComponent(projectId)}`, undefined, 4000);
   }
 
   auditAndPredict(payload: {
@@ -399,6 +430,6 @@ export class StudioApiService {
     return this.request('/api/lore/audit-and-predict', {
       method: 'POST',
       body: JSON.stringify(payload),
-    });
+    }, 180000);
   }
 }

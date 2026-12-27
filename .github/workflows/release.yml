@@ -65,8 +65,10 @@ jobs:
             Local-first, VS Code-style multi-agent desktop IDE for novel writing, dynamic ingestion, targeted translation, and long-form plotline engineering.
 
             ### Highlights
+            - Instant-opening desktop workbench (removed blocking startup splash and fixed WebView2 CSP / CSS loading and icon sizing)
+            - Resizable `1200x760` centered window (`min 720x500`) with responsive layouts and instant frame-1 **Home & Setup** launchpad
+            - Native desktop controls (no Python backend required for initial checks): test any LLM server IP or OpenAI-compatible API endpoint, start/stop optional Docker Compose services, launch the local FastAPI gateway, browse folders natively, and install Ollama
             - One-click desktop installers (`.exe` / `.msi` for Windows, `.AppImage`/`.deb` for Linux, `.dmg` for macOS)
-            - Built-in Ollama status check, official auto-installer button, and standalone-first setup (custom API endpoints supported via `.env`)
             - 16-model tagged installable catalog (`Wayfarer 12B`, `Rocinante 12B`, `Dolphin Mistral-Nemo 12B`, `Violet Twilight v0.2`, `Mag-Mell R1 12B`, `Stheno v3.2 8B`, `Command-R 35B`, `Dao-9B`, `HY-MT1.5`, `TranslateGemma`, `Sakura-GalTransl v3.7`, `Nomic Embed`, `BGE-M3`) plus custom model support and batch Pull Selected
             - Automatic model selection based on novel genre, source language, metadata tags, and censored/uncensored mode (with inline `?` help toggletip)
             - Zero-Docker SQLite Lite mode with optional Docker enterprise backend (PostgreSQL, Neo4j, Qdrant, Redis)
