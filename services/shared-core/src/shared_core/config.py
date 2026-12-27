@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # App Version
-    APP_VERSION: str = "0.3.0"
+    APP_VERSION: str = "0.3.1"
 
     # Project Paths
     DATA_DIR: Path = Path("./data")

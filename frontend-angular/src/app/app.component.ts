@@ -44,7 +44,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private backendPollTimers: Array<ReturnType<typeof setTimeout>> = [];
 
   // Runtime & Theme (instant render — zero blocking splash screen)
-  readonly appVersion = '0.3.0';
+  readonly appVersion = '0.3.1';
   readonly isDesktopApp = signal(false);
   readonly isCheckingEnv = signal(false);
   readonly envReport = signal<EnvironmentReport | null>(null);

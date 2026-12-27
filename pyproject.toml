@@ -1,7 +1,7 @@
 # omniscribe-studio/pyproject.toml
 [project]
 name = "omniscribe-studio"
-version = "0.3.0"
+version = "0.3.1"
 description = "Autonomous Multi-Agent Literary Engine & World-Building Ecosystem (Codename: DaoForge)"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-desktop:
@@ -52,6 +54,7 @@ jobs:
         run: npm ci
 
       - name: Build and publish Tauri release bundles
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -65,20 +68,79 @@ jobs:
             Local-first, VS Code-style multi-agent desktop IDE for novel writing, dynamic ingestion, targeted translation, and long-form plotline engineering.
 
             ### Highlights
-            - Instant-opening desktop workbench (removed blocking startup splash and fixed WebView2 CSP / CSS loading and icon sizing)
-            - Resizable `1200x760` centered window (`min 720x500`) with responsive layouts and instant frame-1 **Home & Setup** launchpad
-            - Native desktop controls (no Python backend required for initial checks): test any LLM server IP or OpenAI-compatible API endpoint, start/stop optional Docker Compose services, launch the local FastAPI gateway, browse folders natively, and install Ollama
+            - Cryptographic **GitHub Build Provenance Attestations** (Sigstore) + per-platform `SHA256SUMS-*.txt` checksums to verify authentic builds
+            - Added installer publisher and copyright metadata (`OmniScribe Studio`)
+            - Instant-opening desktop workbench with frame-1 **Home & Setup** launchpad (test any LLM server IP/API, start/stop optional Docker Compose services, launch the local FastAPI gateway, browse folders natively, and install Ollama)
+            - Resizable `1200x760` centered window (`min 720x500`) with responsive layouts and fixed CSP / icon sizing
             - One-click desktop installers (`.exe` / `.msi` for Windows, `.AppImage`/`.deb` for Linux, `.dmg` for macOS)
             - 16-model tagged installable catalog (`Wayfarer 12B`, `Rocinante 12B`, `Dolphin Mistral-Nemo 12B`, `Violet Twilight v0.2`, `Mag-Mell R1 12B`, `Stheno v3.2 8B`, `Command-R 35B`, `Dao-9B`, `HY-MT1.5`, `TranslateGemma`, `Sakura-GalTransl v3.7`, `Nomic Embed`, `BGE-M3`) plus custom model support and batch Pull Selected
             - Automatic model selection based on novel genre, source language, metadata tags, and censored/uncensored mode (with inline `?` help toggletip)
             - Zero-Docker SQLite Lite mode with optional Docker enterprise backend (PostgreSQL, Neo4j, Qdrant, Redis)
-            - Dynamic DAG web crawler with deduplication, metadata tagging, bounded retries, and clean failure reporting
-            - Multi-format file ingest (`.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`) and raw copy-paste batch ingestion
-            - Optional RAG reference usage (never verbatim copying) and Ask / Default / Turbo automation modes
-            - Long-form Plotline DAG Designer (10-500 chapter horizons, filler ratio, branching options)
-            - Zettlr / Obsidian / Markdown folder integration with automatic timestamped backups and one-click undo
-            - 6-agent council with 15-dimension RL Trait DNA, anti-cliche scrubber, and Unsloth QLoRA dataset export
-            - Built-in Studio Guide with Light, Grey, Dark, and System themes
+            - Dynamic DAG web crawler, multi-format file ingest (`.epub`, `.pdf`, `.docx`, `.doc`, `.md`, `.txt`), raw copy-paste batch ingest, optional RAG, Plotline DAG Designer (10-500 chapters), Zettlr/Markdown auto-backups & undo, 6-agent RL Trait DNA council, and Unsloth QLoRA dataset export
+
+            ### Verify Authenticity
+            - **GitHub Attestation (recommended):** `gh attestation verify "<installer-file>" --repo Kennny7/omniscribe-studio`
+            - **SHA-256 Checksum:** compare `Get-FileHash "<installer-file>" -Algorithm SHA256` (Windows) or `sha256sum -c SHA256SUMS-*.txt` (Linux/macOS) against the attached `SHA256SUMS-*.txt` files.
+            - **Windows SmartScreen Note:** Until a Microsoft-trusted Authenticode code-signing certificate is configured (e.g., SignPath Foundation or Azure Trusted Signing), Windows Defender SmartScreen may display *"Unknown publisher"* for newly released installers. Only download installers from this repository's official Releases page and verify using the attestation command above before running.
           releaseDraft: false
           prerelease: false
           args: --target ${{ matrix.target }}
+
+      - name: Generate SHA-256 checksums for built installers
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+          SUMS_FILE: SHA256SUMS-${{ matrix.os }}.txt
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const crypto = require("crypto");
+            const exts = [".exe", ".msi", ".AppImage", ".deb", ".rpm", ".dmg"];
+            let files = [];
+            try {
+              const parsed = JSON.parse(process.env.ARTIFACT_PATHS || "[]");
+              if (Array.isArray(parsed)) {
+                files = parsed.filter((f) => typeof f === "string" && fs.existsSync(f) && fs.statSync(f).isFile());
+              }
+            } catch (e) {
+              console.warn("Could not parse ARTIFACT_PATHS JSON, falling back to directory scan:", e.message);
+            }
+            if (files.length === 0) {
+              const walk = (dir) => {
+                if (!fs.existsSync(dir)) return;
+                for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                  const full = path.join(dir, entry.name);
+                  if (entry.isDirectory()) walk(full);
+                  else if (exts.some((ext) => entry.name.endsWith(ext))) files.push(full);
+                }
+              };
+              walk(path.join("frontend-angular", "src-tauri", "target"));
+            }
+            if (files.length === 0) {
+              console.error("No built installer artifacts found for checksum/attestation.");
+              process.exit(1);
+            }
+            const unique = [...new Set(files)].sort();
+            const lines = unique.map((file) => {
+              const hash = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+              return `${hash} *${path.basename(file)}`;
+            });
+            fs.writeFileSync(process.env.SUMS_FILE, lines.join("\n") + "\n", "utf8");
+            console.log("Generated", process.env.SUMS_FILE, ":\n" + lines.join("\n"));
+          '
+
+      - name: Attest build provenance (Sigstore / GitHub)
+        uses: actions/attest@v4
+        with:
+          subject-checksums: SHA256SUMS-${{ matrix.os }}.txt
+
+      - name: Upload SHA-256 checksums to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUMS_FILE: SHA256SUMS-${{ matrix.os }}.txt
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$RELEASE_TAG" "$SUMS_FILE" --clobber

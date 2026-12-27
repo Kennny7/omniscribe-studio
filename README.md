@@ -4,7 +4,7 @@
 
   <br />
 
-  [![Release v0.3.0](https://img.shields.io/badge/Release-v0.3.0-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.3.0)
+  [![Release v0.3.1](https://img.shields.io/badge/Release-v0.3.1-f59e0b?style=for-the-badge)](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.3.1)
   [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
   [![uv Workspace](https://img.shields.io/badge/uv-Workspace-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](https://docs.astral.sh/uv/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -143,7 +143,7 @@ flowchart TD
 ## One-Click Desktop Start
 
 ### Option A: Packaged Desktop Installer (Recommended for Non-Technical Users)
-1. Download the `v0.3.0` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.3.0):
+1. Download the `v0.3.1` installer for your platform from [GitHub Releases](https://github.com/Kennny7/omniscribe-studio/releases/tag/v0.3.1):
    - **Windows:** `.exe` (NSIS) or `.msi`
    - **Linux:** `.AppImage` or `.deb`
    - **macOS:** `.dmg`
@@ -348,7 +348,7 @@ omniscribe-studio/
 │   └── release.yml                            # Multi-OS Tauri desktop release (.exe/.msi/.AppImage/.dmg)
 ├── .env.example                               # Clean configuration template (no secrets)
 ├── docker-compose.yml                         # Optional Postgres, Neo4j, Qdrant, Redis, FlareSolverr
-├── pyproject.toml                             # Root uv workspace (v0.3.0)
+├── pyproject.toml                             # Root uv workspace (v0.3.1)
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── CONTRIBUTING.md
@@ -427,7 +427,23 @@ uv run pytest -v
 cd frontend-angular && npm run build
 ```
 - **CI (`.github/workflows/ci.yml`):** Runs `ruff check`, `pytest`, and Angular production builds on every push and pull request.
-- **Release (`.github/workflows/release.yml`):** Compiles Tauri 2 native installers for Windows (`.exe`/`.msi`), Linux (`.AppImage`/`.deb`), and macOS (`.dmg`) and publishes them automatically to GitHub Releases on `v*` tags.
+- **Release (`.github/workflows/release.yml`):** Compiles Tauri 2 native installers for Windows (`.exe`/`.msi`), Linux (`.AppImage`/`.deb`), and macOS (`.dmg`), generates per-platform `SHA256SUMS-*.txt` manifests, signs **GitHub Build Provenance Attestations** (Sigstore), and publishes everything to GitHub Releases on `v*` tags.
+
+### Verifying Release Authenticity & Windows SmartScreen
+
+Every installer built by GitHub Actions includes a **free cryptographic GitHub Artifact Attestation** and a `SHA256SUMS-*.txt` file so anyone can confirm the binary genuinely came from `Kennny7/omniscribe-studio` rather than an impersonator:
+
+```bash
+# Verify cryptographic provenance via GitHub CLI
+gh attestation verify "<installer-file>" --repo Kennny7/omniscribe-studio
+
+# Or verify SHA-256 hash locally (PowerShell on Windows)
+Get-FileHash "<installer-file>" -Algorithm SHA256
+# Linux / macOS
+sha256sum -c SHA256SUMS-*.txt
+```
+
+- **About Windows Defender SmartScreen:** GitHub Attestations verify authenticity against impostors, but Windows SmartScreen only removes the *"Unknown publisher / Windows protected your PC"* prompt for binaries signed with a Microsoft-trusted **Authenticode code-signing certificate** (free self-signed certificates do not bypass SmartScreen). For open-source releases, trusted signing options include **SignPath Foundation** (free for eligible OSI-licensed repos), **Azure Trusted Signing**, or a commercial OV/EV certificate, plus submitting new installers to Microsoft Security Intelligence to clear false-positive warnings.
 
 ---
 
