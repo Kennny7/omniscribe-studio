@@ -24,6 +24,7 @@ data/trait_engine/traits.db-shm
 data/trait_engine/traits.db-wal
 data/trait_engine/trait_evolution_log.jsonl
 data/settings.json
+data/rag_backups/
 *.omniscribe_tmp
 .omniscribe_backups/
 
@@ -45,4 +46,5 @@ build/
 .env
 .env.local
 .env.*.local
+.env.omniscribe-ports
 *.log
